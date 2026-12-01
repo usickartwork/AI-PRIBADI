@@ -1062,9 +1062,9 @@ export function MusicWorkspace({
         const player = new (window as any).YT.Player("youtube-music-player", {
           height: "100%",
           width: "100%",
-          videoId: currentVideoId || "3BFTio5296w",
+          ...(currentVideoId ? { videoId: currentVideoId } : {}),
           playerVars: {
-            autoplay: 1,
+            autoplay: 0,
             controls: 1,
             modestbranding: 1,
             rel: 0,
@@ -1114,8 +1114,19 @@ export function MusicWorkspace({
             onStateChange: (event: any) => {
               if (!isMounted) return;
               console.log("[YT onStateChange]:", event.data);
+              const hasActiveYtTrack = Boolean(
+                currentTrackRef.current &&
+                  !currentTrackRef.current.isLiveRadio &&
+                  !activeRadioStationRef.current
+              );
               // 1: PLAYING, 2: PAUSED, 0: ENDED, -1: UNSTARTED, 5: CUED
               if (event.data === 1) {
+                if (!hasActiveYtTrack) {
+                  try {
+                    event.target.pauseVideo();
+                  } catch {}
+                  return;
+                }
                 setIsPlaying(true);
                 userRequestedPauseRef.current = false;
                 try {
@@ -1127,12 +1138,12 @@ export function MusicWorkspace({
                     snapshotPerfTime: performance.now(),
                     isPlaying: true,
                     duration: dur,
-                    trackId: currentTrack?.id || "",
+                    trackId: currentTrackRef.current?.id || "",
                   };
                 } catch {}
               } else if (event.data === 2) {
-                // If Live Radio is currently active, YouTube player must stay paused/stopped and never auto-resume!
-                if (currentTrackRef.current?.isLiveRadio || activeRadioStationRef.current) {
+                // If no track is selected or Live Radio is active, YouTube player must stay paused/stopped and never auto-resume!
+                if (!hasActiveYtTrack) {
                   return;
                 }
                 // Background playback protection: if browser/OS paused playback due to tab switch or app minimize, keep playing!
@@ -1158,14 +1169,14 @@ export function MusicWorkspace({
                 }
               } else if (event.data === -1) {
                 // -1: UNSTARTED — If user tapped to play and not paused, attempt auto-start
-                if (!userRequestedPauseRef.current && !isResolvingAudioRef.current) {
+                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current) {
                   try {
                     event.target.playVideo();
                   } catch {}
                 }
               } else if (event.data === 0) {
-                // If Live Radio is active, ignore YouTube track ended!
-                if (currentTrackRef.current?.isLiveRadio || activeRadioStationRef.current) {
+                // If no track is selected or Live Radio is active, ignore YouTube track ended!
+                if (!hasActiveYtTrack) {
                   return;
                 }
                 playbackClockRef.current.isPlaying = false;
@@ -1173,7 +1184,7 @@ export function MusicWorkspace({
                 handleTrackEnded();
               } else if (event.data === 5) {
                 // 5: CUED — Video is ready and cued. If playback was requested and not paused, start it!
-                if (!userRequestedPauseRef.current && !isResolvingAudioRef.current) {
+                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current) {
                   try {
                     event.target.playVideo();
                   } catch {}
