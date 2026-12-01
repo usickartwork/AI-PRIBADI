@@ -428,8 +428,8 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
       if (!canvas) return;
       // Gunakan resolusi efisien (maks DPR 1.0) agar tidak membakar GPU pada layar Retina
       const dpr = Math.min(window.devicePixelRatio || 1, 1);
-      const cssWidth = Math.max(window.innerWidth, canvas.clientWidth || 0);
-      const cssHeight = Math.max(window.innerHeight, canvas.clientHeight || 0);
+      const cssWidth = Math.max(window.innerWidth + 48, canvas.clientWidth || 0);
+      const cssHeight = Math.max(window.innerHeight + 280, canvas.clientHeight || 0);
       const width = Math.floor(cssWidth * dpr * 0.75);
       const height = Math.floor(cssHeight * dpr * 0.75);
 
@@ -508,11 +508,11 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
       className="fixed pointer-events-none"
       style={{
         position: "fixed",
-        top: "calc(-1 * env(safe-area-inset-top, 0px))",
-        left: "calc(-1 * env(safe-area-inset-left, 0px))",
-        width: "calc(100vw + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))",
-        height: "calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px))",
-        minHeight: "100dvh",
+        top: "-120px",
+        left: "-24px",
+        width: "calc(100vw + 48px)",
+        height: "calc(100lvh + 280px)",
+        minHeight: "calc(100dvh + 280px)",
         pointerEvents: "none",
         zIndex: 0,
       }}

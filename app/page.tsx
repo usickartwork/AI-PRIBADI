@@ -2133,6 +2133,11 @@ export default function Home() {
         document.documentElement.classList.remove("dark");
         document.documentElement.style.colorScheme = "light";
       }
+      document.documentElement.style.backgroundColor = !user
+        ? "#000000"
+        : theme === "dark"
+          ? "#1c1c20"
+          : "#f5f5f8";
       // Hapus meta theme-color agar Safari/mobile tidak mengecat bar solid di atas background animasi MeshDrift
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
     } catch {}
@@ -2357,12 +2362,14 @@ export default function Home() {
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
+      sidebarRef.current.style.display = "";
     }
     if (backdropRef.current) {
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
       backdropRef.current.style.visibility = "";
+      backdropRef.current.style.display = "";
     }
   }, []);
 
@@ -2506,6 +2513,7 @@ export default function Home() {
           const backdrop = backdropRef.current;
 
           if (sidebar) {
+            sidebar.style.display = "flex";
             sidebar.style.transition = "none";
             sidebar.style.transform = `translateX(${currentPos - drawerWidth}px) scale(1)`;
             sidebar.style.opacity = "1";
@@ -2514,6 +2522,7 @@ export default function Home() {
           }
 
           if (backdrop) {
+            backdrop.style.display = progress > 0 ? "block" : "none";
             backdrop.style.transition = "none";
             backdrop.style.opacity = String(progress);
             backdrop.style.pointerEvents = progress > 0 ? "auto" : "none";
@@ -2577,6 +2586,7 @@ export default function Home() {
 
       const animDuration = 220; // ms
       if (sidebar) {
+        sidebar.style.display = "flex";
         sidebar.style.transition = `transform ${animDuration}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${animDuration}ms ease`;
         sidebar.style.transform = shouldOpen ? "translateX(0px) scale(1)" : `translateX(-100%) scale(0.98)`;
         sidebar.style.opacity = shouldOpen ? "1" : "0";
@@ -2585,6 +2595,7 @@ export default function Home() {
       }
 
       if (backdrop) {
+        backdrop.style.display = "block";
         backdrop.style.transition = `opacity ${animDuration}ms ease`;
         backdrop.style.opacity = shouldOpen ? "1" : "0";
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
@@ -4948,26 +4959,34 @@ export default function Home() {
           clearDragStyles();
           setSidebarOpen(false);
         }}
-        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden cursor-pointer transition-opacity duration-300 ${
-          sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
+        className={`fixed inset-0 z-40 md:hidden cursor-pointer transition-opacity duration-300 ${
+          sidebarOpen ? "block opacity-100 pointer-events-auto" : "hidden opacity-0 pointer-events-none"
         }`}
         aria-hidden="true"
-      />
+      >
+        <div className="absolute inset-0 bg-black/50 backdrop-blur-xs pointer-events-none" />
+      </div>
 
       {/* ─── SIDEBAR (Slide Morphing Smooth Drawer) ─────────────────── */}
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] flex-col border-r bg-transparent ${
           isDark
-            ? "border-white/10 bg-black/55 text-zinc-200"
-            : "border-zinc-200/80 bg-white/80 text-zinc-900"
-        } backdrop-blur-xl md:shadow-none overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
+            ? "border-white/10 text-zinc-200"
+            : "border-zinc-200/80 text-zinc-900"
+        } md:shadow-none overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:relative md:inset-auto ${
           sidebarOpen
-            ? "visible translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
-            : "max-md:invisible -translate-x-full opacity-0 scale-[0.98] pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "flex visible translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
+            : "max-md:hidden md:flex -translate-x-full opacity-0 scale-[0.98] pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl ${
+            isDark ? "bg-black/55" : "bg-white/80"
+          }`}
+        />
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-[18rem] lg:min-w-[20rem]">
           {/* Brand & Logo Header */}
           <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-4 md:py-4">
