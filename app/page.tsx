@@ -4999,24 +4999,24 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setShowSearchModal(true)}
-                className={`rounded-xl p-2.5 md:p-1.5 transition cursor-pointer ${
+                className={`rounded-xl p-2.5 md:p-2 transition cursor-pointer ${
                   isDark ? "text-zinc-400 hover:bg-zinc-800 hover:text-white" : "text-zinc-500 hover:bg-zinc-100 hover:text-black"
                 }`}
                 title="Cari riwayat chat (Search chats)"
                 aria-label="Cari riwayat chat"
               >
-                <MagnifyingGlassIcon className="w-5.5 h-5.5 md:w-[18px] md:h-[18px]" />
+                <MagnifyingGlassIcon className="w-5.5 h-5.5 md:w-[19px] md:h-[19px]" />
               </button>
               <button
                 type="button"
                 onClick={() => setSidebarOpen((prev) => !prev)}
-                className={`hidden md:inline-flex items-center justify-center rounded-xl p-1.5 transition cursor-pointer ${
+                className={`hidden md:inline-flex items-center justify-center rounded-xl p-2 transition cursor-pointer ${
                   isDark ? "text-zinc-400 hover:bg-zinc-800 hover:text-white" : "text-zinc-500 hover:bg-zinc-100 hover:text-black"
                 }`}
                 title="Tutup panel samping"
                 aria-label="Toggle sidebar"
               >
-                <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                <svg className="w-[19px] h-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                   <rect x="3" y="4" width="18" height="16" rx="3" />
                   <path strokeLinecap="round" d="M9 4v16" />
                 </svg>
@@ -5025,11 +5025,11 @@ export default function Home() {
           </div>
 
           {/* Unified Scrollable Sidebar Body: Feature tabs + History all scroll together */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-2.5 md:px-2.5 py-2 md:py-2 overscroll-contain">
+          <div className="flex-1 min-h-0 overflow-y-auto px-2.5 md:px-3 py-2 md:py-2 overscroll-contain">
             {/* ─── SECTION ADMIN (Paling atas di atas Chats, khusus akun berlabel admin OneMind) ─── */}
             {isAdmin && (
               <div className={`pb-4 mb-5 md:pb-3 md:mb-5 space-y-0.5 md:space-y-0.5 border-b ${isDark ? "border-white/10" : "border-zinc-200/80"}`}>
-                <div className="px-3 md:px-2.5 py-1 mb-0.5 text-xs md:text-[11px] font-semibold md:font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
+                <div className="px-3 md:px-3 py-1 mb-0.5 text-xs md:text-[11.5px] font-semibold md:font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
                   <span>Admin</span>
                 </div>
 
@@ -5038,14 +5038,14 @@ export default function Home() {
                     setActiveView("admin");
                     closeSidebarOnMobile();
                   }}
-                  className={`flex items-center justify-between rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] cursor-pointer transition text-[16px] leading-snug md:text-[14px] ${
+                  className={`flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] cursor-pointer transition text-[16px] leading-snug md:text-[14.5px] ${
                     activeView === "admin"
                       ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
                       : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
                   }`}
                 >
-                  <div className="flex items-center gap-3.5 md:gap-2.5 min-w-0">
-                    <ShieldCheckIcon className="w-[21px] h-[21px] md:w-[18px] md:h-[18px] shrink-0" />
+                  <div className="flex items-center gap-3.5 md:gap-3 min-w-0">
+                    <ShieldCheckIcon className="w-[21px] h-[21px] md:w-[19px] md:h-[19px] shrink-0" />
                     <span className="truncate">Admin OneMind</span>
                   </div>
                 </div>
@@ -5055,14 +5055,14 @@ export default function Home() {
                     setActiveView("videographer_admin");
                     closeSidebarOnMobile();
                   }}
-                  className={`flex items-center justify-between rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] cursor-pointer transition text-[16px] leading-snug md:text-[14px] ${
+                  className={`flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] cursor-pointer transition text-[16px] leading-snug md:text-[14.5px] ${
                     activeView === "videographer_admin"
                       ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
                       : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
                   }`}
                 >
-                  <div className="flex items-center gap-3.5 md:gap-2.5 min-w-0">
-                    <VideoCameraIcon className="w-[21px] h-[21px] md:w-[18px] md:h-[18px] shrink-0" />
+                  <div className="flex items-center gap-3.5 md:gap-3 min-w-0">
+                    <VideoCameraIcon className="w-[21px] h-[21px] md:w-[19px] md:h-[19px] shrink-0" />
                     <span className="truncate">Admin videographer.mov</span>
                   </div>
                 </div>
@@ -5070,7 +5070,7 @@ export default function Home() {
             )}
 
             {/* Quick Navigation Sections (Dynamic Per-User Order & Lainnya Grouping) */}
-            <div className="space-y-0.5 md:space-y-0.5 text-[16px] md:text-[14px] font-medium pb-1">
+            <div className="space-y-0.5 md:space-y-0.5 text-[16px] md:text-[14.5px] font-medium pb-1">
               {navPrefs.mainOrder.map((slotId) => {
                 if (slotId === LAINNYA_GROUP_SLOT_ID) {
                   if (navPrefs.lainnyaOrder.length === 0) {
@@ -5091,14 +5091,14 @@ export default function Home() {
                         onClick={() => {
                           setLainnyaExpanded((prev) => !prev);
                         }}
-                        className={`flex items-center justify-between rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] cursor-pointer transition text-[16px] leading-snug md:text-[14px] ${
+                        className={`flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] cursor-pointer transition text-[16px] leading-snug md:text-[14.5px] ${
                           isLainnyaGroupActive
                             ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
                             : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
                         }`}
                       >
-                        <div className="flex items-center gap-3.5 md:gap-2.5">
-                          {renderSidebarSlotIcon("lainnya", "w-[21px] h-[21px] md:w-[18px] md:h-[18px] shrink-0")}
+                        <div className="flex items-center gap-3.5 md:gap-3">
+                          {renderSidebarSlotIcon("lainnya", "w-[21px] h-[21px] md:w-[19px] md:h-[19px] shrink-0")}
                           <span>Lainnya</span>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -5136,14 +5136,14 @@ export default function Home() {
                               <div
                                 key={subId}
                                 onClick={() => activateNavTab(subId)}
-                                className={`flex items-center justify-between rounded-lg px-3 md:px-2.5 py-1.5 md:py-[6px] cursor-pointer transition text-[15px] md:text-[13px] ${
+                                className={`flex items-center justify-between rounded-lg px-3 md:px-3 py-1.5 md:py-1.5 cursor-pointer transition text-[15px] md:text-[13.5px] ${
                                   isSubActive
                                     ? (isDark ? "bg-zinc-800 text-white font-medium" : "bg-zinc-200 text-black font-medium")
                                     : (isDark ? "hover:bg-zinc-800/50 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900")
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5">
-                                  {renderSidebarSlotIcon(subId, "w-[18px] h-[18px] md:w-4 md:h-4 shrink-0")}
+                                  {renderSidebarSlotIcon(subId, "w-[18px] h-[18px] md:w-[17px] md:h-[17px] shrink-0")}
                                   <span>{NAV_TAB_METADATA[subId].sidebarLabel}</span>
                                 </div>
                                 {isSubProLocked ? (
@@ -5187,14 +5187,14 @@ export default function Home() {
                   <div
                     key={slotId}
                     onClick={() => activateNavTab(slotId)}
-                    className={`flex items-center justify-between rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] cursor-pointer transition text-[16px] leading-snug md:text-[14px] ${
+                    className={`flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] cursor-pointer transition text-[16px] leading-snug md:text-[14.5px] ${
                       isActive
                         ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
                         : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
                     }`}
                   >
-                    <div className="flex items-center gap-3.5 md:gap-2.5">
-                      {renderSidebarSlotIcon(slotId, "w-[21px] h-[21px] md:w-[18px] md:h-[18px] shrink-0")}
+                    <div className="flex items-center gap-3.5 md:gap-3">
+                      {renderSidebarSlotIcon(slotId, "w-[21px] h-[21px] md:w-[19px] md:h-[19px] shrink-0")}
                       <span>{NAV_TAB_METADATA[slotId].sidebarLabel}</span>
                     </div>
                     {showProLock ? (
@@ -5226,7 +5226,7 @@ export default function Home() {
 
           {/* ─── SECTION CATATAN (Dipisah dengan gap jelas di mobile & desktop) ─── */}
           <div className="mt-6 pt-1 pb-1 md:mt-5 md:pt-1 space-y-0.5 md:space-y-0.5">
-            <div className="px-3 md:px-2.5 py-1 mb-0.5 text-xs md:text-[11px] font-semibold md:font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
+            <div className="px-3 md:px-3 py-1 mb-0.5 text-xs md:text-[11.5px] font-semibold md:font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
               <span>Catatan</span>
             </div>
 
@@ -5236,20 +5236,20 @@ export default function Home() {
                 setActiveView("notebook");
                 closeSidebarOnMobile();
               }}
-              className={`flex items-center gap-3.5 md:gap-2.5 rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] cursor-pointer transition text-[16px] leading-snug md:text-[14px] ${
+              className={`flex items-center gap-3.5 md:gap-3 rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] cursor-pointer transition text-[16px] leading-snug md:text-[14.5px] ${
                 activeView === "notebook"
                   ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
                   : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
               }`}
             >
-              <BookOpenIcon className="w-[21px] h-[21px] md:w-[18px] md:h-[18px] shrink-0" />
+              <BookOpenIcon className="w-[21px] h-[21px] md:w-[19px] md:h-[19px] shrink-0" />
               <span>Catatan</span>
             </div>
           </div>
 
             {/* History / Recent Threads */}
             <div className="mt-6 md:mt-5">
-              <div className={`flex items-center justify-between px-3 md:px-2.5 mb-1.5 md:mb-1 text-xs md:text-[11px] font-semibold md:font-bold tracking-wider uppercase ${
+              <div className={`flex items-center justify-between px-3 md:px-3 mb-1.5 md:mb-1 text-xs md:text-[11.5px] font-semibold md:font-bold tracking-wider uppercase ${
               isDark ? "text-zinc-500" : "text-zinc-500"
             }`}>
               <span>Recent</span>
@@ -5315,7 +5315,7 @@ export default function Home() {
                           }
                           switchSession(sess.id);
                         }}
-                        className={`group relative flex items-center justify-between rounded-xl px-3 md:px-2.5 py-2 md:py-[7px] text-[15.5px] leading-snug md:text-[13.5px] cursor-pointer transition select-none ${
+                        className={`group relative flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-[7.5px] text-[15.5px] leading-snug md:text-[14px] cursor-pointer transition select-none ${
                           isActive
                             ? (isDark
                                 ? "bg-zinc-800/90 text-white font-semibold"
