@@ -83,6 +83,43 @@ const LEGACY_DIALOGUE_VIDEO_FIXES: Record<string, string> = {
   "34Na4j8AVgA": "Rif-RTvmmss", // Starboy (removes 42.5s dialogue)
   "2Vv-BfVoq4g": "iKzRIweSBLA", // Perfect (removes 21.3s dialogue)
   G7KNmW9a75Y: "SWpAYbgHmTo", // Flowers (removes 4s dialogue)
+  HB8vftGxsIc: "eUx-BHUhGLA", // Untungnya, Hidup Harus Tetap Berjalan (Official Video -> Lyric Video)
+  vl_3mZx88zw: "0YQ0AuRwvXc", // Komang (Official Video -> Lyric Video)
+  QSWYyoF79oE: "akzYObS7YLg", // Sial (Official MV -> Lyric Video)
+  oIYWenB637c: "fhp4meb8p3Q", // To The Bone (Official MV -> Lyric Video)
+  "-BjZmE2gtdo": "go7xBWsaqSA", // Lover (Official MV -> Lyric Video)
+  b1kbLwvqugk: "0WXPVN8w5DQ", // Anti-Hero (Official MV -> Lyric Video)
+  "lp-EO5I60KA": "sGLnfwQycpU", // Thinking Out Loud (Official MV -> Lyric Video)
+  V9PVRfjEBTI: "ztj0z_sN2Z8", // BIRDS OF A FEATHER (Official MV -> Lyric Video)
+  XXYlFuWEuKI: "9cvLNJfn6Sg", // Save Your Tears (Official MV -> Lyric Video)
+  "kPa7bsKwL-c": "zgaCZOQCpp8", // Die With A Smile (Official MV -> Lyric Video)
+  k4V3Mo61fJM: "gXq-14lV79s", // Fix You (Official Video -> Lyric Video)
+  "TUVcZfQe-Kw": "MMOqfBLWxH8", // Levitating (Official MV -> Lyric Video)
+  dvgZkm1xWPE: "y4zdDXPYo0I", // Viva La Vida (Official Video -> Lyric Video)
+  yKNxeF4KMsY: "BxoHcwOKG9o", // Yellow (Official Video -> Lyric Video)
+  oygrmJFKYZY: "8CLkVWB_Lj8", // Don't Start Now (Official MV -> Lyric Video)
+  H5v3kku4y6Q: "EsY5kRIBM8Y", // As It Was (Official Video -> Lyric Video)
+  "U3ASj1L6_sY": "02jlqW2lQFI", // Easy On Me (Official Video -> Lyric Video)
+  k2qgadSvNyU: "rQIjAs2Cpn4", // New Rules (Official MV -> Lyric Video)
+  rYEDA3JcQqw: "N7Bh3kN3iKU", // Rolling in the Deep (Official MV -> Lyric Video)
+  hLQl3WQQoQ0: "4PvyNTgdRwM", // Someone Like You (Official MV -> Lyric Video)
+  fJ9rUzIMcZQ: "5zLnaNY58j8", // Bohemian Rhapsody (Official Video -> Lyric Video)
+  nfs8NYg7yQM: "6QYcd7RggNU", // Attention (Official Video -> Lyric Video)
+  "3AtDnEC4zak": "Q0zJr5l9L9Q", // We Don't Talk Anymore (Official Video -> Lyric Video)
+  "FM7Z-Xq8Drc": "fZUfdnmtg4Y", // Something Just Like This (wrong ID -> Lyric Video)
+  "RB-RcX5DS5A": "QSVfXaFNFho", // The Scientist (Official Video -> Lyric Video)
+  cF1Na4AIecM: "Pz4L3HML6l8", // Please Please Please (MV with skit -> Lyric Video)
+  tQ0yjYUFKAE: "BydBU2pCkU8", // Peaches (MV -> Lyric Video)
+  DyDfgMOUjCI: "4-TbQnONe_w", // bad guy (MV with intro -> Lyric Video)
+  "3tmd-ClpJxA": "QXmtV0Lo1CM", // Look What You Made Me Do (MV with intro -> Lyric Video)
+  "e-ORhEE9VVg": "nAQ_1lTDvPQ", // Blank Space (MV -> Lyric Video)
+  tCXGJQYZ9JA: "Xgfa0EYhIyk", // Delicate (MV with intro -> Lyric Video)
+  "nfWlot6h_JM": "mvVBuG4IOW4", // Shake It Off (MV -> Lyric Video)
+  "K-a8s8OLBSE": "zLSUp53y-HQ", // cardigan (MV -> Official Lyric Video)
+  "-CmadmM5cOk": "WPB3sDqEHlM", // Style (MV -> Lyric Video)
+  Fp8msa5uYsc: "rfCvBFIv454", // Ghost (MV -> Lyric Video)
+  FvOpPeKSf_4: "xuGaLIleROI", // Glimpse of Us (MV -> Lyric Video)
+  "8xg3vE8Ie_E": "uW5TFOFcLJM", // Love Story (MV -> Lyric Video)
 };
 
 // Client-side instant preloaded tracks for 0ms audio lookup on popular titles
@@ -90,111 +127,111 @@ const CLIENT_PRELOADED_TRACKS: [string, string, string][] = [
   // Indonesian Hits
   ["Gala bunga matahari", "Sal Priadi", "lABZ_-uhC0E"],
   ["Satu Bulan", "Bernadya", "7Jm2Il2U-c0"],
-  ["Untungnya, Hidup Harus Tetap Berjalan", "Bernadya", "HB8vftGxsIc"],
-  ["Untungnya Hidup Harus Tetap Berjalan", "Bernadya", "HB8vftGxsIc"],
-  ["Kini Mereka Tahu", "Bernadya", "1Y3iO9lD-uE"],
-  ["Kata Mereka Ini Berlebihan", "Bernadya", "J7W-Pj_6b4U"],
+  ["Untungnya, Hidup Harus Tetap Berjalan", "Bernadya", "eUx-BHUhGLA"],
+  ["Untungnya Hidup Harus Tetap Berjalan", "Bernadya", "eUx-BHUhGLA"],
+  ["Kini Mereka Tahu", "Bernadya", "400japba2gY"],
+  ["Kata Mereka Ini Berlebihan", "Bernadya", "plmkpybOKa0"],
   ["Evaluasi", "Hindia", "saXhrw-7rQI"],
-  ["Rumah ke Rumah", "Hindia", "cW8f4X9-F7E"],
-  ["Secukupnya", "Hindia", "3_lYtN35G7E"],
+  ["Rumah ke Rumah", "Hindia", "YUrJebGYMEE"],
+  ["Secukupnya", "Hindia", "GezTevzuGTY"],
   ["Rayuan Perempuan Gila", "Nadin Amizah", "gIsoLyQX7W8"],
-  ["Bertaut", "Nadin Amizah", "2b-uP7bB9Cg"],
-  ["Sorai", "Nadin Amizah", "5F8aUj0wW9k"],
-  ["Semua Aku Dirayakan", "Nadin Amizah", "71_Qj_qM0p4"],
-  ["Hati-Hati di Jalan", "Tulus", "p2n9t8fPjN8"],
-  ["Hati Hati di Jalan", "Tulus", "p2n9t8fPjN8"],
-  ["Monokrom", "Tulus", "z_c6uH3n4X0"],
-  ["Diri", "Tulus", "5_l0vJ3K8Q0"],
-  ["Interaksi", "Tulus", "8Jm2Il2U-c1"],
-  ["Sialan", "Juicy Luicy Adrian Khalif", "dZ4cE1x2g3h"],
-  ["Lantas", "Juicy Luicy", "4k1m8n7b6v5"],
-  ["Tampar", "Juicy Luicy", "2b3c4d5e6f7"],
-  ["Mawar Jingga", "Juicy Luicy", "1a2b3c4d5e6"],
-  ["Sial", "Mahalini", "QSWYyoF79oE"],
-  ["Mati-Matian", "Mahalini", "8j9k0l1m2n3"],
-  ["Bohongi Hati", "Mahalini", "7h8j9k0l1m2"],
-  ["Sisa Rasa", "Mahalini", "6g7h8j9k0l1"],
-  ["Komang", "Raim Laode", "vl_3mZx88zw"],
-  ["Dan...", "Sheila On 7", "9j0k1l2m3n4"],
-  ["Dan", "Sheila On 7", "9j0k1l2m3n4"],
-  ["Sephia", "Sheila On 7", "8i9j0k1l2m3"],
-  ["Kita", "Sheila On 7", "6g7h8i9j0k1"],
-  ["To the Bone", "Pamungkas", "oIYWenB637c"],
-  ["To The Bone", "Pamungkas", "oIYWenB637c"],
-  ["Kenangan Manis", "Pamungkas", "5f6g7h8i9j0"],
-  ["One Only", "Pamungkas", "4e5f6g7h8i9"],
-  ["Kupu-Kupu", "Tiara Andini", "3d4e5f6g7h8"],
-  ["Janji Setia", "Tiara Andini", "2c3d4e5f6g7"],
-  ["Pesan Terakhir", "Lyodra", "1b2c3d4e5f6"],
-  ["Sang Dewi", "Lyodra Andi Rianto", "0a1b2c3d4e5"],
-  ["Tak Segampang Itu", "Anggi Marito", "9z0a1b2c3d4"],
-  ["Bermuara", "Rizky Febian Mahalini", "8y9z0a1b2c3"],
-  ["Hingga Tua Bersama", "Rizky Febian", "7x8y9z0a1b2"],
-  ["Cuek", "Rizky Febian", "6w7x8y9z0a1"],
-  ["Dunia Tipu-Tipu", "Yura Yunita", "5v6w7x8y9z0"],
-  ["Tutur Batin", "Yura Yunita", "4u5v6w7x8y9"],
-  ["Tenang", "Yura Yunita", "3t4u5v6w7x8"],
-  ["Kita Bikin Romantis", "MALIQ & D'Essentials", "2s3t4u5v6w7"],
-  ["Aduh", "MALIQ & D'Essentials", "1r2s3t4u5v6"],
+  ["Bertaut", "Nadin Amizah", "WLaTirtb86s"],
+  ["Sorai", "Nadin Amizah", "fGklW_t2oag"],
+  ["Semua Aku Dirayakan", "Nadin Amizah", "5UihqGaL5nM"],
+  ["Hati-Hati di Jalan", "Tulus", "xVparsxskE0"],
+  ["Hati Hati di Jalan", "Tulus", "xVparsxskE0"],
+  ["Monokrom", "Tulus", "MxkxZzasvw8"],
+  ["Diri", "Tulus", "fsGcUWiylW8"],
+  ["Interaksi", "Tulus", "GIy9ZbH0sHo"],
+  ["Sialan", "Juicy Luicy Adrian Khalif", "_m6l5nKEGIA"],
+  ["Lantas", "Juicy Luicy", "ba-XAIskH_g"],
+  ["Tampar", "Juicy Luicy", "qmgA_WejI8w"],
+  ["Mawar Jingga", "Juicy Luicy", "UZ9l9jkrG30"],
+  ["Sial", "Mahalini", "akzYObS7YLg"],
+  ["Mati-Matian", "Mahalini", "yP2JvyzpCw4"],
+  ["Bohongi Hati", "Mahalini", "Aj39Ux3KUKI"],
+  ["Sisa Rasa", "Mahalini", "FGR_nYIm1NU"],
+  ["Komang", "Raim Laode", "0YQ0AuRwvXc"],
+  ["Dan...", "Sheila On 7", "FiDEwpuXL_Y"],
+  ["Dan", "Sheila On 7", "FiDEwpuXL_Y"],
+  ["Sephia", "Sheila On 7", "d13P0TOEyOU"],
+  ["Kita", "Sheila On 7", "50rTgchw4_Y"],
+  ["To the Bone", "Pamungkas", "fhp4meb8p3Q"],
+  ["To The Bone", "Pamungkas", "fhp4meb8p3Q"],
+  ["Kenangan Manis", "Pamungkas", "tRUBUBeO6kw"],
+  ["One Only", "Pamungkas", "Ap02XbfnLEk"],
+  ["Kupu-Kupu", "Tiara Andini", "FMnG6DmNdWQ"],
+  ["Janji Setia", "Tiara Andini", "kArEgfqZu-M"],
+  ["Pesan Terakhir", "Lyodra", "KzEbqoP9cNs"],
+  ["Sang Dewi", "Lyodra Andi Rianto", "B7ArgKWFUCs"],
+  ["Tak Segampang Itu", "Anggi Marito", "kNmhAGJ9cEQ"],
+  ["Bermuara", "Rizky Febian Mahalini", "GAf2DQPYvGE"],
+  ["Hingga Tua Bersama", "Rizky Febian", "osRgLeVzztY"],
+  ["Cuek", "Rizky Febian", "bKCD7WDnfJA"],
+  ["Dunia Tipu-Tipu", "Yura Yunita", "PayNUdXpgtk"],
+  ["Tutur Batin", "Yura Yunita", "BbsePATM2ww"],
+  ["Tenang", "Yura Yunita", "hoZEi4zina4"],
+  ["Kita Bikin Romantis", "MALIQ & D'Essentials", "48C3VWfLadM"],
+  ["Aduh", "MALIQ & D'Essentials", "e7kZ6aH9xZA"],
 
   // Taylor Swift Global Catalog
   ["Cruel Summer", "Taylor Swift", "ic8j13piAhQ"],
   ["Enchanted", "Taylor Swift", "igIfiqqVHtA"],
   ["Enchanted (Taylor's Version)", "Taylor Swift", "igIfiqqVHtA"],
   ["Enchanted Taylors Version", "Taylor Swift", "igIfiqqVHtA"],
-  ["Anti-Hero", "Taylor Swift", "b1kbLwvqugk"],
-  ["Blank Space", "Taylor Swift", "e-ORhEE9VVg"],
-  ["Love Story", "Taylor Swift", "8xg3vE8Ie_E"],
-  ["Love Story (Taylor's Version)", "Taylor Swift", "8xg3vE8Ie_E"],
-  ["Cardigan", "Taylor Swift", "K-a8s8OLBSE"],
-  ["August", "Taylor Swift", "nn_0zPA61d8"],
-  ["Lover", "Taylor Swift", "-BjZmE2gtdo"],
-  ["Style", "Taylor Swift", "-CmadmM5cOk"],
-  ["Shake It Off", "Taylor Swift", "nfWlot6h_JM"],
-  ["Look What You Made Me Do", "Taylor Swift", "3tmd-ClpJxA"],
-  ["Delicate", "Taylor Swift", "tCXGJQYZ9JA"],
-  ["Fortnight", "Taylor Swift Post Malone", "q3zqJs7J274"],
-  ["I Can Do It With a Broken Heart", "Taylor Swift", "fJ6c63jW8m8"],
+  ["Anti-Hero", "Taylor Swift", "0WXPVN8w5DQ"],
+  ["Blank Space", "Taylor Swift", "nAQ_1lTDvPQ"],
+  ["Love Story", "Taylor Swift", "uW5TFOFcLJM"],
+  ["Love Story (Taylor's Version)", "Taylor Swift", "uW5TFOFcLJM"],
+  ["Cardigan", "Taylor Swift", "zLSUp53y-HQ"],
+  ["August", "Taylor Swift", "xiEF_z43Ung"],
+  ["Lover", "Taylor Swift", "go7xBWsaqSA"],
+  ["Style", "Taylor Swift", "WPB3sDqEHlM"],
+  ["Shake It Off", "Taylor Swift", "mvVBuG4IOW4"],
+  ["Look What You Made Me Do", "Taylor Swift", "QXmtV0Lo1CM"],
+  ["Delicate", "Taylor Swift", "Xgfa0EYhIyk"],
+  ["Fortnight", "Taylor Swift Post Malone", "CeUpJ9sEzqU"],
+  ["I Can Do It With a Broken Heart", "Taylor Swift", "U9qaJLzsfJg"],
 
   // Global Mega Hits
   ["Shape of You", "Ed Sheeran", "_dK2tDK9grQ"],
   ["Perfect", "Ed Sheeran", "iKzRIweSBLA"],
-  ["Thinking Out Loud", "Ed Sheeran", "lp-EO5I60KA"],
+  ["Thinking Out Loud", "Ed Sheeran", "sGLnfwQycpU"],
   ["Blinding Lights", "The Weeknd", "fHI8X4OXluQ"],
-  ["Save Your Tears", "The Weeknd", "XXYlFuWEuKI"],
+  ["Save Your Tears", "The Weeknd", "9cvLNJfn6Sg"],
   ["Starboy", "The Weeknd Daft Punk", "Rif-RTvmmss"],
   ["Die For You", "The Weeknd", "QLCpqdqeoII"],
-  ["BIRDS OF A FEATHER", "Billie Eilish", "V9PVRfjEBTI"],
-  ["Bad Guy", "Billie Eilish", "DyDfgMOUjCI"],
-  ["What Was I Made For?", "Billie Eilish", "cW8VLC9U850"],
+  ["BIRDS OF A FEATHER", "Billie Eilish", "ztj0z_sN2Z8"],
+  ["Bad Guy", "Billie Eilish", "4-TbQnONe_w"],
+  ["What Was I Made For?", "Billie Eilish", "mCoA_sJvzwA"],
   ["WILDFLOWER", "Billie Eilish", "2i2khp_npdE"],
-  ["Die With A Smile", "Lady Gaga Bruno Mars", "kPa7bsKwL-c"],
-  ["Die With a Smile", "Lady Gaga Bruno Mars", "kPa7bsKwL-c"],
+  ["Die With A Smile", "Lady Gaga Bruno Mars", "zgaCZOQCpp8"],
+  ["Die With a Smile", "Lady Gaga Bruno Mars", "zgaCZOQCpp8"],
   ["Espresso", "Sabrina Carpenter", "51zjlMhdSTE"],
   ["Taste", "Sabrina Carpenter", "z9Q9OzL_wI8"],
-  ["Please Please Please", "Sabrina Carpenter", "cF1Na4AIecM"],
+  ["Please Please Please", "Sabrina Carpenter", "Pz4L3HML6l8"],
   ["APT.", "ROSÉ Bruno Mars", "8Ebqe2Dbzls"],
-  ["Viva La Vida", "Coldplay", "dvgZkm1xWPE"],
-  ["Yellow", "Coldplay", "yKNxeF4KMsY"],
-  ["Fix You", "Coldplay", "k4V3Mo61fJM"],
-  ["The Scientist", "Coldplay", "RB-RcX5DS5A"],
-  ["Something Just Like This", "The Chainsmokers Coldplay", "FM7Z-Xq8Drc"],
-  ["Levitating", "Dua Lipa", "TUVcZfQe-Kw"],
-  ["Don't Start Now", "Dua Lipa", "oygrmJFKYZY"],
-  ["New Rules", "Dua Lipa", "k2qgadSvNyU"],
-  ["As It Was", "Harry Styles", "H5v3kku4y6Q"],
-  ["Watermelon Sugar", "Harry Styles", "E07s5ZYygmg"],
-  ["Glimpse of Us", "Joji", "FvOpPeKSf_4"],
-  ["Bohemian Rhapsody", "Queen", "fJ9rUzIMcZQ"],
-  ["Someone Like You", "Adele", "hLQl3WQQoQ0"],
-  ["Easy On Me", "Adele", "U3ASj1L6_sY"],
-  ["Rolling in the Deep", "Adele", "rYEDA3JcQqw"],
+  ["Viva La Vida", "Coldplay", "y4zdDXPYo0I"],
+  ["Yellow", "Coldplay", "BxoHcwOKG9o"],
+  ["Fix You", "Coldplay", "gXq-14lV79s"],
+  ["The Scientist", "Coldplay", "QSVfXaFNFho"],
+  ["Something Just Like This", "The Chainsmokers Coldplay", "fZUfdnmtg4Y"],
+  ["Levitating", "Dua Lipa", "MMOqfBLWxH8"],
+  ["Don't Start Now", "Dua Lipa", "8CLkVWB_Lj8"],
+  ["New Rules", "Dua Lipa", "rQIjAs2Cpn4"],
+  ["As It Was", "Harry Styles", "EsY5kRIBM8Y"],
+  ["Watermelon Sugar", "Harry Styles", "nQA97xS49LQ"],
+  ["Glimpse of Us", "Joji", "xuGaLIleROI"],
+  ["Bohemian Rhapsody", "Queen", "5zLnaNY58j8"],
+  ["Someone Like You", "Adele", "4PvyNTgdRwM"],
+  ["Easy On Me", "Adele", "02jlqW2lQFI"],
+  ["Rolling in the Deep", "Adele", "N7Bh3kN3iKU"],
   ["Flowers", "Miley Cyrus", "SWpAYbgHmTo"],
-  ["Attention", "Charlie Puth", "nfs8NYg7yQM"],
-  ["We Don't Talk Anymore", "Charlie Puth Selena Gomez", "3AtDnEC4zak"],
-  ["Stay", "The Kid LAROI Justin Bieber", "kTJczUoc268"],
-  ["Ghost", "Justin Bieber", "Fp8msa5uYsc"],
-  ["Peaches", "Justin Bieber Daniel Caesar Giveon", "tQ0yjYUFKAE"],
+  ["Attention", "Charlie Puth", "6QYcd7RggNU"],
+  ["We Don't Talk Anymore", "Charlie Puth Selena Gomez", "Q0zJr5l9L9Q"],
+  ["Stay", "The Kid LAROI Justin Bieber", "yWHrYNP6j4k"],
+  ["Ghost", "Justin Bieber", "rfCvBFIv454"],
+  ["Peaches", "Justin Bieber Daniel Caesar Giveon", "BydBU2pCkU8"],
   ["Never Gonna Give You Up", "Rick Astley", "3BFTio5296w"],
 ];
 
@@ -278,7 +315,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 215626,
     externalUrl: "https://open.spotify.com/track/5QO79kh1waicV47BqGRL3g",
     uri: "spotify:track:5QO79kh1waicV47BqGRL3g",
-    youtubeVideoId: "XXYlFuWEuKI",
+    youtubeVideoId: "9cvLNJfn6Sg",
   },
   {
     id: "spotify:track:6dOtVTDdiauQNBQEDOtlAB",
@@ -292,7 +329,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 210373,
     externalUrl: "https://open.spotify.com/track/6dOtVTDdiauQNBQEDOtlAB",
     uri: "spotify:track:6dOtVTDdiauQNBQEDOtlAB",
-    youtubeVideoId: "V9PVRfjEBTI",
+    youtubeVideoId: "ztj0z_sN2Z8",
   },
   {
     id: "spotify:track:7so0lgd0zP2Sbgs2d7a1SZ",
@@ -306,7 +343,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 251667,
     externalUrl: "https://open.spotify.com/track/7so0lgd0zP2Sbgs2d7a1SZ",
     uri: "spotify:track:7so0lgd0zP2Sbgs2d7a1SZ",
-    youtubeVideoId: "kPa7bsKwL-c",
+    youtubeVideoId: "zgaCZOQCpp8",
   },
   {
     id: "spotify:track:2qSkIjg1o9h3YT9RAgYN75",
@@ -404,7 +441,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 242373,
     externalUrl: "https://open.spotify.com/track/1mea3bSkSGXuIRvnydlB5b",
     uri: "spotify:track:1mea3bSkSGXuIRvnydlB5b",
-    youtubeVideoId: "dvgZkm1xWPE",
+    youtubeVideoId: "y4zdDXPYo0I",
   },
   {
     id: "spotify:track:39LLxExYz6ewLAcYrzQQyP",
@@ -418,7 +455,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 203807,
     externalUrl: "https://open.spotify.com/track/39LLxExYz6ewLAcYrzQQyP",
     uri: "spotify:track:39LLxExYz6ewLAcYrzQQyP",
-    youtubeVideoId: "TUVcZfQe-Kw",
+    youtubeVideoId: "MMOqfBLWxH8",
   },
   {
     id: "spotify:track:2JiDi0qAXsPwhPqA2qaKGt",
@@ -432,7 +469,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 355154,
     externalUrl: "https://open.spotify.com/track/2JiDi0qAXsPwhPqA2qaKGt",
     uri: "spotify:track:2JiDi0qAXsPwhPqA2qaKGt",
-    youtubeVideoId: "fJ9rUzIMcZQ",
+    youtubeVideoId: "5zLnaNY58j8",
   },
   {
     id: "spotify:track:5vNRhkKd0yEAg8suGBpjeY",
@@ -460,7 +497,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 182903,
     externalUrl: "https://open.spotify.com/track/2gcMYiZzzmzoF8PPAfL3IO",
     uri: "spotify:track:2gcMYiZzzmzoF8PPAfL3IO",
-    youtubeVideoId: "HB8vftGxsIc",
+    youtubeVideoId: "eUx-BHUhGLA",
   },
   {
     id: "spotify:track:4Dvkj6JhhA12EX05fT7y2e",
@@ -474,7 +511,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 167303,
     externalUrl: "https://open.spotify.com/track/4Dvkj6JhhA12EX05fT7y2e",
     uri: "spotify:track:4Dvkj6JhhA12EX05fT7y2e",
-    youtubeVideoId: "H5v3kku4y6Q",
+    youtubeVideoId: "EsY5kRIBM8Y",
   },
   {
     id: "spotify:track:3aBGKDiAAvH2H7HLOyQ4US",
@@ -488,7 +525,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 233453,
     externalUrl: "https://open.spotify.com/track/3aBGKDiAAvH2H7HLOyQ4US",
     uri: "spotify:track:3aBGKDiAAvH2H7HLOyQ4US",
-    youtubeVideoId: "FvOpPeKSf_4",
+    youtubeVideoId: "xuGaLIleROI",
   },
   {
     id: "spotify:track:3e0wYnFxkqinmtXebYPMSt",
@@ -502,7 +539,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 266773,
     externalUrl: "https://open.spotify.com/track/3e0wYnFxkqinmtXebYPMSt",
     uri: "spotify:track:3e0wYnFxkqinmtXebYPMSt",
-    youtubeVideoId: "yKNxeF4KMsY",
+    youtubeVideoId: "BxoHcwOKG9o",
   },
   {
     id: "spotify:track:7MXVkk9YMctZqd1Srtv4MB",
@@ -530,7 +567,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 243724,
     externalUrl: "https://open.spotify.com/track/6O0WEM0QNEhqpU50BKui7o",
     uri: "spotify:track:6O0WEM0QNEhqpU50BKui7o",
-    youtubeVideoId: "QSWYyoF79oE",
+    youtubeVideoId: "akzYObS7YLg",
   },
   {
     id: "spotify:track:3blvSatB9XD5i705K4j2yP",
@@ -544,7 +581,7 @@ const FEATURED_STARTER_TRACKS: MusicItem[] = [
     durationMs: 222706,
     externalUrl: "https://open.spotify.com/track/3blvSatB9XD5i705K4j2yP",
     uri: "spotify:track:3blvSatB9XD5i705K4j2yP",
-    youtubeVideoId: "vl_3mZx88zw",
+    youtubeVideoId: "0YQ0AuRwvXc",
   },
 ];
 

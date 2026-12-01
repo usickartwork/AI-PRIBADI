@@ -227,7 +227,7 @@ export async function GET(req: NextRequest) {
 
     const isDiscovery = isDefaultPool || (!query && Boolean(category));
     const minRequiredTracks = isDiscovery ? Math.min(requestedLimit, 20) : Math.min(requestedLimit, 15);
-    const cacheKey = `v2_${effectiveQuery.toLowerCase()}_${type}_${requestedLimit}_${category}`;
+    const cacheKey = `v3_${effectiveQuery.toLowerCase()}_${type}_${requestedLimit}_${category}`;
 
     // Cek bounded LRU cache (pastikan jumlah lagu memenuhi batas minimum)
     const cachedResult = searchCache.get(cacheKey);
