@@ -428,8 +428,10 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
       if (!canvas) return;
       // Gunakan resolusi efisien (maks DPR 1.0) agar tidak membakar GPU pada layar Retina
       const dpr = Math.min(window.devicePixelRatio || 1, 1);
-      const width = Math.floor(window.innerWidth * dpr * 0.75);
-      const height = Math.floor(window.innerHeight * dpr * 0.75);
+      const cssWidth = Math.max(window.innerWidth, canvas.clientWidth || 0);
+      const cssHeight = Math.max(window.innerHeight, canvas.clientHeight || 0);
+      const width = Math.floor(cssWidth * dpr * 0.75);
+      const height = Math.floor(cssHeight * dpr * 0.75);
 
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -440,6 +442,9 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
 
     resize();
     window.addEventListener("resize", resize);
+    window.addEventListener("orientationchange", resize);
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    vv?.addEventListener("resize", resize);
 
     const render = (currentTime: number) => {
       animationFrameId = requestAnimationFrame(render);
@@ -486,6 +491,8 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
         cancelAnimationFrame(animationFrameId);
       }
       window.removeEventListener("resize", resize);
+      window.removeEventListener("orientationchange", resize);
+      vv?.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
 
       if (positionBuffer) gl.deleteBuffer(positionBuffer);
@@ -498,15 +505,14 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 w-full h-full pointer-events-none"
+      className="fixed pointer-events-none"
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: "100%",
-        height: "100%",
+        top: "calc(-1 * env(safe-area-inset-top, 0px))",
+        left: "calc(-1 * env(safe-area-inset-left, 0px))",
+        width: "calc(100vw + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))",
+        height: "calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px))",
+        minHeight: "100dvh",
         pointerEvents: "none",
         zIndex: 0,
       }}

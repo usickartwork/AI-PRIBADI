@@ -2126,7 +2126,6 @@ export default function Home() {
   useEffect(() => {
     try {
       localStorage.setItem("usick-theme", theme);
-      const targetColor = !user ? "#000000" : theme === "dark" ? "#121215" : "#fafafc";
       if (theme === "dark") {
         document.documentElement.classList.add("dark");
         document.documentElement.style.colorScheme = "dark";
@@ -2134,18 +2133,8 @@ export default function Home() {
         document.documentElement.classList.remove("dark");
         document.documentElement.style.colorScheme = "light";
       }
-      const metas = document.querySelectorAll('meta[name="theme-color"]');
-      if (metas.length > 0) {
-        metas.forEach((m) => {
-          m.removeAttribute("media");
-          m.setAttribute("content", targetColor);
-        });
-      } else {
-        const meta = document.createElement("meta");
-        meta.name = "theme-color";
-        meta.content = targetColor;
-        document.head.appendChild(meta);
-      }
+      // Hapus meta theme-color agar Safari/mobile tidak mengecat bar solid di atas background animasi MeshDrift
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
     } catch {}
   }, [theme, user]);
 
@@ -2367,11 +2356,13 @@ export default function Home() {
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
+      sidebarRef.current.style.visibility = "";
     }
     if (backdropRef.current) {
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
+      backdropRef.current.style.visibility = "";
     }
   }, []);
 
@@ -2519,12 +2510,14 @@ export default function Home() {
             sidebar.style.transform = `translateX(${currentPos - drawerWidth}px) scale(1)`;
             sidebar.style.opacity = "1";
             sidebar.style.pointerEvents = "auto";
+            sidebar.style.visibility = "visible";
           }
 
           if (backdrop) {
             backdrop.style.transition = "none";
             backdrop.style.opacity = String(progress);
             backdrop.style.pointerEvents = progress > 0 ? "auto" : "none";
+            backdrop.style.visibility = progress > 0 ? "visible" : "hidden";
           }
         });
       }
@@ -2588,12 +2581,14 @@ export default function Home() {
         sidebar.style.transform = shouldOpen ? "translateX(0px) scale(1)" : `translateX(-100%) scale(0.98)`;
         sidebar.style.opacity = shouldOpen ? "1" : "0";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
+        sidebar.style.visibility = "visible";
       }
 
       if (backdrop) {
         backdrop.style.transition = `opacity ${animDuration}ms ease`;
         backdrop.style.opacity = shouldOpen ? "1" : "0";
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
+        backdrop.style.visibility = shouldOpen ? "visible" : "";
       }
 
       setSidebarOpen(shouldOpen);
@@ -4930,13 +4925,14 @@ export default function Home() {
         <CreatorBadge />
       </>
       ) : (
-        <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-[#fafafc] dark:bg-[#121215] ${
-          isDark ? "text-zinc-100" : "text-zinc-900"
-        } font-sans antialiased p-0`}>
+        <>
           <MeshDriftBackground
             isDark={isDark}
             paused={isHalamanActive && halamanSubTab === "game" && (subscription?.plan || "free") !== "free"}
           />
+          <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
+            isDark ? "text-zinc-100" : "text-zinc-900"
+          } font-sans antialiased p-0`}>
       {/* ─── MOBILE BACKDROP OVERLAY ────────────────────────────────────────── */}
       <div
         ref={backdropRef}
@@ -4953,7 +4949,7 @@ export default function Home() {
           setSidebarOpen(false);
         }}
         className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden cursor-pointer transition-opacity duration-300 ${
-          sidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
         aria-hidden="true"
       />
@@ -4968,8 +4964,8 @@ export default function Home() {
             : "border-zinc-200/80 bg-white/80 text-zinc-900"
         } backdrop-blur-xl md:shadow-none overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
           sidebarOpen
-            ? "translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
-            : "-translate-x-full opacity-0 scale-[0.98] pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "visible translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
+            : "max-md:invisible -translate-x-full opacity-0 scale-[0.98] pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-[18rem] lg:min-w-[20rem]">
@@ -7592,6 +7588,7 @@ export default function Home() {
       )}
 
         </div>
+        </>
       )}
 
       {/* ─── MODAL KUSTOMISASI FOTO PROFIL ADMIN (KHUSUS ADMIN) ─── */}
