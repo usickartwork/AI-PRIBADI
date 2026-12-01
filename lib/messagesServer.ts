@@ -2,6 +2,7 @@ import "server-only";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { sanitizeAdminAvatarConfig } from "@/lib/adminAvatarTypes";
 
 /* ─── Konstanta ───────────────────────────────────────────────────────────── */
 export const MAX_MESSAGE_LENGTH = 10000;
@@ -109,6 +110,38 @@ export function toPublicUser(u: ClerkUserLike): PublicUser {
   };
 }
 
+export async function applyAdminAvatarOverrides(map: Map<string, PublicUser>): Promise<void> {
+  const ids = Array.from(map.keys());
+  if (ids.length === 0) return;
+  try {
+    const db = getAdmin();
+    const configIds = ids.map((id) => `admin_avatar_${id}`);
+    const { data, error } = await db
+      .from("system_maintenance")
+      .select("id, is_enabled, message")
+      .in("id", configIds)
+      .eq("is_enabled", true);
+    if (error || !data || data.length === 0) return;
+    for (const row of data) {
+      if (!row?.id || !row.is_enabled || !row.message) continue;
+      const userId = String(row.id).replace(/^admin_avatar_/, "");
+      const target = map.get(userId);
+      if (!target) continue;
+      try {
+        const parsed = JSON.parse(row.message);
+        const sanitized = sanitizeAdminAvatarConfig(parsed);
+        if (sanitized?.imageUrl) {
+          target.avatarUrl = sanitized.imageUrl;
+        }
+      } catch {
+        // ignore malformed JSON
+      }
+    }
+  } catch {
+    // fail-open agar Messages tetap berjalan jika query admin avatar gagal
+  }
+}
+
 export async function getPublicUsers(ids: string[]): Promise<Map<string, PublicUser>> {
   const map = new Map<string, PublicUser>();
   const unique = Array.from(new Set(ids.filter(isValidUserId)));
@@ -119,6 +152,7 @@ export async function getPublicUsers(ids: string[]): Promise<Map<string, PublicU
     const res = await clerk.users.getUserList({ userId: chunk, limit: chunk.length });
     for (const u of res.data) map.set(u.id, toPublicUser(u));
   }
+  await applyAdminAvatarOverrides(map);
   return map;
 }
 

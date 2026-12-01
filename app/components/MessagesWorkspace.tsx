@@ -149,6 +149,7 @@ type Tab = "chats" | "friends" | "requests" | "add";
 interface MessagesWorkspaceProps {
   isDark: boolean;
   userId?: string | null;
+  userAvatarUrl?: string | null;
   isVisible?: boolean;
   resetNonce?: number;
   onTogglePanel?: () => void;
@@ -449,6 +450,7 @@ let globalMessagesNavPill: NavPillStyle | null = null;
 export default function MessagesWorkspace({
   isDark,
   userId,
+  userAvatarUrl,
   isVisible,
   resetNonce,
   onTogglePanel,
@@ -2047,7 +2049,7 @@ export default function MessagesWorkspace({
             id: userId,
             name: callerName,
             username: clerkUser?.username || null,
-            avatarUrl: clerkUser?.imageUrl || null,
+            avatarUrl: userAvatarUrl || clerkUser?.imageUrl || null,
           },
           conversationId: active.id,
           roomName: data.roomName,
@@ -2087,7 +2089,7 @@ export default function MessagesWorkspace({
         }, 3000);
       }
     },
-    [active, isActivePeerFriend, clearCallTimeout, sendSignal, clerkUser, userId, showToast]
+    [active, isActivePeerFriend, clearCallTimeout, sendSignal, clerkUser, userId, userAvatarUrl, showToast]
   );
 
   /* ─── Style tokens (selaras tema One Mind, transparan ke background web) ─── */

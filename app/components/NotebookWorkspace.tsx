@@ -1186,8 +1186,9 @@ export function NotebookWorkspace({
           <button
             type="button"
             onClick={onTogglePanel}
-            title="Menu Navigasi"
-            className={`p-2 rounded-xl transition md:hidden ${
+            title="Menu Panel"
+            aria-label="Menu Panel"
+            className={`p-2 rounded-xl transition cursor-pointer ${
               isDark ? "hover:bg-zinc-800 text-zinc-300" : "hover:bg-zinc-100 text-zinc-700"
             }`}
           >

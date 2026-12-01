@@ -257,13 +257,13 @@ export function VideographerAdminWorkspace({
             <button
               type="button"
               onClick={onTogglePanel}
-              className={`md:hidden flex h-9 w-9 items-center justify-center rounded-xl border transition cursor-pointer shrink-0 ${
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition cursor-pointer shrink-0 ${
                 isDark
                   ? "border-white/10 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800"
                   : "border-black/10 bg-zinc-100 text-zinc-800 hover:bg-zinc-200"
               }`}
-              title="Buka Menu Panel"
-              aria-label="Buka Menu Panel"
+              title="Menu Panel"
+              aria-label="Menu Panel"
             >
               <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />

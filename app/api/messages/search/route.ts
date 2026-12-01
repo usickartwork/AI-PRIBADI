@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
-import { errorResponse, getAdmin, pairKey, requireUserId, toPublicUser } from "@/lib/messagesServer";
+import { applyAdminAvatarOverrides, errorResponse, getAdmin, pairKey, requireUserId, toPublicUser } from "@/lib/messagesServer";
 
 /**
  * GET /api/messages/search?q=<username | email>
@@ -49,8 +49,12 @@ export async function GET(req: Request) {
     else if (friendRes.data?.status === "accepted") relation = "friends";
     else if (friendRes.data?.status === "pending") relation = friendRes.data.requester_id === me ? "outgoing" : "incoming";
 
+    const publicTarget = toPublicUser(target);
+    const targetMap = new Map([[publicTarget.id, publicTarget]]);
+    await applyAdminAvatarOverrides(targetMap);
+
     return NextResponse.json({
-      results: [{ user: toPublicUser(target), relation, friendshipId: friendRes.data?.id ?? null }],
+      results: [{ user: publicTarget, relation, friendshipId: friendRes.data?.id ?? null }],
     });
   } catch (err) {
     return errorResponse(err);

@@ -77,10 +77,11 @@ export const GameHub: React.FC<GameHubProps> = ({
           {onTogglePanel && (
             <button
               onClick={onTogglePanel}
-              className={`p-2 rounded-xl border md:hidden cursor-pointer transition ${
+              className={`p-2 rounded-xl border cursor-pointer transition ${
                 isDark ? "bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700 text-zinc-300" : "bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700"
               }`}
-              title="Toggle Sidebar"
+              title="Menu Panel"
+              aria-label="Menu Panel"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />

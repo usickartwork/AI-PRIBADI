@@ -14,12 +14,14 @@ interface FaithWorkspaceProps {
   onClose?: () => void;
   onTogglePanel?: () => void;
   subTabsElement?: React.ReactNode;
+  userAvatarUrl?: string | null;
 }
 
 export function FaithWorkspace({
   isDark,
   onClose,
   onTogglePanel,
+  userAvatarUrl,
 }: FaithWorkspaceProps) {
   const { user: clerkUser, isLoaded: isClerkLoaded } = useUser();
   const [activeTab, setActiveTab] = useState<FaithTabType>("tanya");
@@ -38,7 +40,7 @@ export function FaithWorkspace({
         clerkUser.firstName ||
         (email ? email.split("@")[0] : existing.name || "Anggota OneMind");
       const phone = clerkUser.primaryPhoneNumber?.phoneNumber || existing.phone || "";
-      const avatarUrl = clerkUser.imageUrl || existing.avatar_url || null;
+      const avatarUrl = userAvatarUrl || clerkUser.imageUrl || existing.avatar_url || null;
       const role = ((clerkUser.publicMetadata?.role as UserRole) || existing.role || "member") as UserRole;
       const token =
         existing.token && existing.token !== "A8X29K"
@@ -74,7 +76,7 @@ export function FaithWorkspace({
       setUser(guestUser);
       setStoredUser(guestUser);
     }
-  }, [clerkUser, isClerkLoaded]);
+  }, [clerkUser, isClerkLoaded, userAvatarUrl]);
 
   useEffect(() => {
     try {

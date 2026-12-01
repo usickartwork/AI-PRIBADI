@@ -148,7 +148,7 @@ interface AdminStatsResponse {
   };
 }
 
-export function AdminWorkspace({ isDark = true, onClose, onOpenAvatarModal }: AdminWorkspaceProps) {
+export function AdminWorkspace({ isDark = true, onClose, onTogglePanel, onOpenAvatarModal }: AdminWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [data, setData] = useState<AdminStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -640,6 +640,23 @@ export function AdminWorkspace({ isDark = true, onClose, onOpenAvatarModal }: Ad
         } backdrop-blur-md`}
       >
         <div className="flex items-center gap-3 min-w-0">
+          {onTogglePanel && (
+            <button
+              type="button"
+              onClick={onTogglePanel}
+              className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
+                isDark
+                  ? "hover:bg-zinc-800 text-zinc-400 hover:text-white"
+                  : "hover:bg-zinc-100 text-zinc-600 hover:text-black"
+              }`}
+              title="Menu Panel"
+              aria-label="Menu Panel"
+            >
+              <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -663,7 +680,7 @@ export function AdminWorkspace({ isDark = true, onClose, onOpenAvatarModal }: Ad
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className={`text-base font-semibold truncate ${textTitle}`}>Admin Panel</h1>
+                <h1 className={`text-base font-semibold truncate ${textTitle}`}>Admin OneMind</h1>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                     isDark
