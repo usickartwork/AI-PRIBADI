@@ -89,7 +89,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e0e11" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -98,7 +101,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <html
         lang="id"
         suppressHydrationWarning
-        className={`${satoshi.variable} ${geistSans.variable} ${geistMono.variable} min-h-full antialiased bg-[#fafafc] dark:bg-[#121215]`}
+        className={`${satoshi.variable} ${geistSans.variable} ${geistMono.variable} antialiased bg-[#f6f6f9] dark:bg-[#0e0e11]`}
       >
         <head>
           <link rel="icon" type="image/svg+xml" href="/icon.svg?v=6" />
@@ -113,6 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   try {
                     var saved = localStorage.getItem('usick-theme');
                     var isDark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                    var bg = isDark ? '#0e0e11' : '#f6f6f9';
                     if (isDark) {
                       document.documentElement.classList.add('dark');
                       document.documentElement.style.colorScheme = 'dark';
@@ -120,13 +124,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       document.documentElement.classList.remove('dark');
                       document.documentElement.style.colorScheme = 'light';
                     }
+                    document.documentElement.style.backgroundColor = bg;
+                    document.querySelectorAll('meta[name="theme-color"]').forEach(function(m) { m.remove(); });
+                    var meta = document.createElement('meta');
+                    meta.name = 'theme-color';
+                    meta.content = bg;
+                    document.head.appendChild(meta);
                   } catch(e) {}
                 })();
               `,
             }}
           />
         </head>
-        <body className="min-h-[100dvh] w-full overflow-x-clip flex flex-col bg-transparent text-zinc-900 dark:text-zinc-100 antialiased selection:bg-violet-100 dark:selection:bg-zinc-800 selection:text-violet-900 dark:selection:text-zinc-200">
+        <body className="min-h-screen w-full overflow-x-clip flex flex-col bg-[#f6f6f9] dark:bg-[#0e0e11] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-violet-100 dark:selection:bg-zinc-800 selection:text-violet-900 dark:selection:text-zinc-200">
           {children}
         </body>
       </html>

@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Platform AI workspace terpadu untuk multi-model chat, asisten koding, penjadwalan pintar, catatan kerja, dan alur kreatif.",
     start_url: "/",
     display: "standalone",
-    background_color: "#121215",
+    background_color: "#0e0e11",
     orientation: "portrait",
     icons: [
       {

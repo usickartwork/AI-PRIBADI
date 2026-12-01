@@ -2133,13 +2133,16 @@ export default function Home() {
         document.documentElement.classList.remove("dark");
         document.documentElement.style.colorScheme = "light";
       }
-      document.documentElement.style.backgroundColor = !user
-        ? "#000000"
-        : theme === "dark"
-          ? "#1c1c20"
-          : "#f5f5f8";
-      // Hapus meta theme-color agar Safari/mobile tidak mengecat bar solid di atas background animasi MeshDrift
+      const edgeColor = !user ? "#000000" : theme === "dark" ? "#0e0e11" : "#f6f6f9";
+      document.documentElement.style.backgroundColor = edgeColor;
+      if (document.body) {
+        document.body.style.backgroundColor = edgeColor;
+      }
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+      const metaTheme = document.createElement("meta");
+      metaTheme.name = "theme-color";
+      metaTheme.content = edgeColor;
+      document.head.appendChild(metaTheme);
     } catch {}
   }, [theme, user]);
 
@@ -4825,7 +4828,7 @@ export default function Home() {
   if (systemAccess.loaded && !systemAccess.isAdmin && !isAdmin) {
     if (systemAccess.isHeld) {
       return (
-        <div className="relative min-h-screen w-full overflow-hidden bg-[#fafafc] dark:bg-[#121215]">
+        <div className="relative min-h-screen w-full overflow-hidden bg-[#f6f6f9] dark:bg-[#0e0e11]">
           <MeshDriftBackground isDark={isDark} />
           <UserHoldScreen isDark={isDark} reason={systemAccess.reason} />
         </div>
@@ -4833,7 +4836,7 @@ export default function Home() {
     }
     if (systemAccess.maintenance) {
       return (
-        <div className="relative min-h-screen w-full overflow-hidden bg-[#fafafc] dark:bg-[#121215]">
+        <div className="relative min-h-screen w-full overflow-hidden bg-[#f6f6f9] dark:bg-[#0e0e11]">
           <MeshDriftBackground isDark={isDark} />
           <MaintenanceScreen
             isDark={isDark}
@@ -4944,6 +4947,25 @@ export default function Home() {
           <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
+      {/* Seamless top & bottom edge blend into Safari/mobile chrome (mirrors Mini Soccer Docs) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-20 sm:h-24"
+        style={{
+          background: isDark
+            ? "linear-gradient(to bottom, #0e0e11 0%, rgba(14, 14, 17, 0.72) 28%, transparent 100%)"
+            : "linear-gradient(to bottom, #f6f6f9 0%, rgba(246, 246, 249, 0.72) 28%, transparent 100%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-24 sm:h-28"
+        style={{
+          background: isDark
+            ? "linear-gradient(to top, #0e0e11 0%, rgba(14, 14, 17, 0.78) 32%, transparent 100%)"
+            : "linear-gradient(to top, #f6f6f9 0%, rgba(246, 246, 249, 0.78) 32%, transparent 100%)",
+        }}
+      />
       {/* ─── MOBILE BACKDROP OVERLAY ────────────────────────────────────────── */}
       <div
         ref={backdropRef}
@@ -5587,7 +5609,7 @@ export default function Home() {
       {/* ─── MAIN WORKSPACE ───────────────────────────────────────────────── */}
       <main
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none"
+        className="relative z-10 flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none"
       >
         {/* CodeWorkspace dijaga tetap ter-mount di latar belakang setelah kunjungan pertama agar proses generate PRD / Estafet tidak ter-cancel saat berpindah tab */}
         {activeView === "code" || visitedViewsRef.current.code ? (
