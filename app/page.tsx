@@ -21,6 +21,7 @@ import {
   Cog6ToothIcon,
   BookOpenIcon,
   ShieldCheckIcon,
+  VideoCameraIcon,
 } from "@heroicons/react/24/solid";
 
 const Footer01 = dynamic(() => import("@/components/ui/footer-01"));
@@ -54,6 +55,10 @@ const NotebookWorkspace = dynamic(() => import("./components/NotebookWorkspace")
 const EmergencyWorkspace = dynamic(() => import("./components/EmergencyWorkspace"));
 const AdminWorkspace = dynamic(
   () => import("./components/AdminWorkspace").then((m) => m.AdminWorkspace),
+  { ssr: false }
+);
+const VideographerAdminWorkspace = dynamic(
+  () => import("./components/VideographerAdminWorkspace").then((m) => m.VideographerAdminWorkspace),
   { ssr: false }
 );
 const MaintenanceScreen = dynamic(
@@ -990,12 +995,12 @@ export default function Home() {
   }, [checkSystemStatus]);
 
   // Jaga activeView
-  const [activeView, setActiveView] = useState<"chats" | "code" | "schedule" | "faith" | "image" | "messages" | "game" | "halaman" | "music" | "notebook" | "emergency" | "admin">(() => {
+  const [activeView, setActiveView] = useState<"chats" | "code" | "schedule" | "faith" | "image" | "messages" | "game" | "halaman" | "music" | "notebook" | "emergency" | "admin" | "videographer_admin">(() => {
     if (typeof window !== "undefined") {
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const viewParam = urlParams.get("view");
-        if (viewParam && ["chats", "code", "schedule", "faith", "image", "messages", "game", "halaman", "music", "notebook", "emergency", "admin"].includes(viewParam)) {
+        if (viewParam && ["chats", "code", "schedule", "faith", "image", "messages", "game", "halaman", "music", "notebook", "emergency", "admin", "videographer_admin"].includes(viewParam)) {
           return viewParam as any;
         }
         const saved = localStorage.getItem("usick-active-view");
@@ -1003,7 +1008,7 @@ export default function Home() {
           localStorage.removeItem("usick-active-view");
           return "chats";
         }
-        if (saved && ["chats", "code", "schedule", "image", "messages", "music", "notebook", "emergency", "admin", "game", "halaman"].includes(saved)) {
+        if (saved && ["chats", "code", "schedule", "image", "messages", "music", "notebook", "emergency", "admin", "videographer_admin", "game", "halaman"].includes(saved)) {
           return saved as any;
         }
       } catch {}
@@ -1049,14 +1054,22 @@ export default function Home() {
     notebook: false,
     faith: false,
     game: false,
+    videographer_admin: false,
   });
   if (!user) {
     visitedViewsRef.current.code = false;
     visitedViewsRef.current.notebook = false;
     visitedViewsRef.current.faith = false;
+    visitedViewsRef.current.videographer_admin = false;
   } else {
     if (activeView === "code") visitedViewsRef.current.code = true;
     if (activeView === "notebook") visitedViewsRef.current.notebook = true;
+    if (isAdmin && activeView === "videographer_admin") {
+      visitedViewsRef.current.videographer_admin = true;
+    }
+    if (!isAdmin) {
+      visitedViewsRef.current.videographer_admin = false;
+    }
     if (isProPlan && isHalamanActive && halamanSubTab === "faith") {
       visitedViewsRef.current.faith = true;
     }
@@ -1096,7 +1109,7 @@ export default function Home() {
         const viewParam = new URLSearchParams(window.location.search).get("view");
         if (
           viewParam &&
-          ["chats", "code", "schedule", "faith", "image", "messages", "game", "halaman", "music", "notebook", "emergency", "admin"].includes(viewParam)
+          ["chats", "code", "schedule", "faith", "image", "messages", "game", "halaman", "music", "notebook", "emergency", "admin", "videographer_admin"].includes(viewParam)
         ) {
           setActiveView(
             viewParam as
@@ -1112,6 +1125,7 @@ export default function Home() {
               | "notebook"
               | "emergency"
               | "admin"
+              | "videographer_admin"
           );
           if (viewParam === "faith" || viewParam === "game") {
             setHalamanSubTab(viewParam);
@@ -1297,10 +1311,10 @@ export default function Home() {
 
   // Jika pengguna bukan admin tetapi mencoba membuka tampilan admin (misal lewat URL ?view=admin), alihkan ke chats
   useEffect(() => {
-    if (isClerkLoaded && !isAdmin && activeView === "admin") {
+    if (isClerkLoaded && adminCheckCompleted && !isAdmin && (activeView === "admin" || activeView === "videographer_admin")) {
       setActiveView("chats");
     }
-  }, [isClerkLoaded, isAdmin, activeView]);
+  }, [isClerkLoaded, adminCheckCompleted, isAdmin, activeView]);
 
   const handleSaveAdminAvatar = async (config: AdminAvatarConfig | null) => {
     if (!isAdmin) return;
@@ -1749,7 +1763,7 @@ export default function Home() {
     try {
       localStorage.removeItem(ADMIN_AVATAR_STORAGE_KEY);
     } catch {}
-    setActiveView((prev) => (prev === "admin" ? "chats" : prev));
+    setActiveView((prev) => (prev === "admin" || prev === "videographer_admin" ? "chats" : prev));
     setSubscription(null);
     setSubscriptionLoadedForUser(null);
     setSubscriptionReady(false);
@@ -2112,16 +2126,28 @@ export default function Home() {
   useEffect(() => {
     try {
       localStorage.setItem("usick-theme", theme);
-      const targetColor = theme === "dark" ? "#18181b" : "#fafafc";
+      const targetColor = !user ? "#000000" : theme === "dark" ? "#121215" : "#fafafc";
       if (theme === "dark") {
         document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = "dark";
       } else {
         document.documentElement.classList.remove("dark");
+        document.documentElement.style.colorScheme = "light";
       }
       const metas = document.querySelectorAll('meta[name="theme-color"]');
-      metas.forEach((m) => m.setAttribute("content", targetColor));
+      if (metas.length > 0) {
+        metas.forEach((m) => {
+          m.removeAttribute("media");
+          m.setAttribute("content", targetColor);
+        });
+      } else {
+        const meta = document.createElement("meta");
+        meta.name = "theme-color";
+        meta.content = targetColor;
+        document.head.appendChild(meta);
+      }
     } catch {}
-  }, [theme]);
+  }, [theme, user]);
 
   // Timer pemantau untuk mengaktifkan kembali model ketika cooldown / reset token sudah selesai
   useEffect(() => {
@@ -2373,8 +2399,8 @@ export default function Home() {
 
     const handleTouchStart = (e: TouchEvent) => {
       if (typeof window === "undefined" || window.innerWidth >= 768) return;
-      // Jangan aktifkan slide panel jika berada di tampilan Admin Panel, Pengaturan dibuka, atau multi-touch
-      if (activeView === "admin" || settingsOpen || e.touches.length > 1) {
+      // Jangan aktifkan slide panel jika berada di tampilan Admin Panel, Admin videographer.mov, Pengaturan dibuka, atau multi-touch
+      if (activeView === "admin" || activeView === "videographer_admin" || settingsOpen || e.touches.length > 1) {
         isTracking = false;
         return;
       }
@@ -4904,7 +4930,7 @@ export default function Home() {
         <CreatorBadge />
       </>
       ) : (
-        <div className={`relative z-10 flex h-full min-h-full w-full max-w-[100vw] overflow-hidden bg-[#fafafc] dark:bg-[#121215] ${
+        <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-[#fafafc] dark:bg-[#121215] ${
           isDark ? "text-zinc-100" : "text-zinc-900"
         } font-sans antialiased p-0`}>
           <MeshDriftBackground
@@ -4948,7 +4974,7 @@ export default function Home() {
       >
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-[18rem] lg:min-w-[20rem]">
           {/* Brand & Logo Header */}
-          <div className="flex items-center justify-between px-4 py-4 md:px-5 md:py-4">
+          <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-5 md:py-4">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative w-44 sm:w-40 h-11 sm:h-10 flex items-center font-[family-name:var(--font-geist-sans)]">
                 <TechText
@@ -5000,6 +5026,67 @@ export default function Home() {
 
           {/* Unified Scrollable Sidebar Body: Feature tabs + History all scroll together */}
           <div className="flex-1 min-h-0 overflow-y-auto px-3 md:px-3.5 py-3 md:py-4 overscroll-contain">
+            {/* ─── SECTION ADMIN (Paling atas di atas Chats, khusus akun berlabel admin OneMind) ─── */}
+            {isAdmin && (
+              <div className={`pb-3 mb-2.5 space-y-1 border-b ${isDark ? "border-white/10" : "border-zinc-200/80"}`}>
+                <div className="px-2 md:px-2.5 py-1 text-xs md:text-[11px] font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
+                  <span>Admin</span>
+                </div>
+
+                <div
+                  onClick={() => {
+                    setActiveView("admin");
+                    closeSidebarOnMobile();
+                  }}
+                  className={`flex items-center justify-between rounded-xl px-3.5 md:px-3.5 py-3 md:py-2.5 cursor-pointer transition text-[15px] md:text-sm ${
+                    activeView === "admin"
+                      ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
+                      : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
+                  }`}
+                >
+                  <div className="flex items-center gap-3 md:gap-3 min-w-0">
+                    <ShieldCheckIcon className="w-5 h-5 md:w-5 md:h-5 shrink-0" />
+                    <span className="truncate">Admin Panel</span>
+                  </div>
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
+                      isDark
+                        ? "bg-zinc-800 text-zinc-300 border-zinc-700/80"
+                        : "bg-zinc-100 text-zinc-700 border-zinc-300"
+                    }`}
+                  >
+                    ADMIN
+                  </span>
+                </div>
+
+                <div
+                  onClick={() => {
+                    setActiveView("videographer_admin");
+                    closeSidebarOnMobile();
+                  }}
+                  className={`flex items-center justify-between rounded-xl px-3.5 md:px-3.5 py-3 md:py-2.5 cursor-pointer transition text-[15px] md:text-sm ${
+                    activeView === "videographer_admin"
+                      ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
+                      : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
+                  }`}
+                >
+                  <div className="flex items-center gap-3 md:gap-3 min-w-0">
+                    <VideoCameraIcon className="w-5 h-5 md:w-5 md:h-5 shrink-0" />
+                    <span className="truncate">Admin videographer.mov</span>
+                  </div>
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
+                      isDark
+                        ? "bg-zinc-800 text-zinc-300 border-zinc-700/80"
+                        : "bg-zinc-100 text-zinc-700 border-zinc-300"
+                    }`}
+                  >
+                    ADMIN
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Quick Navigation Sections (Dynamic Per-User Order & Lainnya Grouping) */}
             <div className="space-y-1.5 md:space-y-1 text-[15px] md:text-sm font-medium pb-1">
               {navPrefs.mainOrder.map((slotId) => {
@@ -5190,41 +5277,6 @@ export default function Home() {
               <span>Catatan</span>
             </div>
           </div>
-
-          {/* ─── SECTION ADMIN (Hanya tampil jika akun terverifikasi memiliki izin admin) ─── */}
-          {isAdmin && (
-            <div className="pt-2 pb-1 space-y-1">
-              <div className="px-2 md:px-2.5 py-1 text-xs md:text-[11px] font-bold tracking-wider text-zinc-500 uppercase flex items-center justify-between">
-                <span>Admin</span>
-              </div>
-
-              <div
-                onClick={() => {
-                  setActiveView("admin");
-                  closeSidebarOnMobile();
-                }}
-                className={`flex items-center justify-between rounded-xl px-3.5 md:px-3.5 py-3 md:py-2.5 cursor-pointer transition text-[15px] md:text-sm ${
-                  activeView === "admin"
-                    ? (isDark ? "bg-zinc-800/90 text-white font-semibold" : "bg-zinc-100 text-black font-semibold")
-                    : (isDark ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200" : "hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 font-medium")
-                }`}
-              >
-                <div className="flex items-center gap-3 md:gap-3">
-                  <ShieldCheckIcon className="w-5 h-5 md:w-5 md:h-5 shrink-0" />
-                  <span>Admin Panel</span>
-                </div>
-                <span
-                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
-                    isDark
-                      ? "bg-zinc-800 text-zinc-300 border-zinc-700/80"
-                      : "bg-zinc-100 text-zinc-700 border-zinc-300"
-                  }`}
-                >
-                  ADMIN
-                </span>
-              </div>
-            </div>
-          )}
 
             {/* History / Recent Threads */}
             <div className="mt-4 md:mt-3">
@@ -5769,6 +5821,18 @@ export default function Home() {
           )}
         </div>
 
+        {/* Admin videographer.mov (minisoccerdocs) dijaga tetap ter-mount setelah kunjungan pertama khusus Admin agar sesi iframe tidak reset saat berpindah tab */}
+        {isAdmin && (activeView === "videographer_admin" || visitedViewsRef.current.videographer_admin) ? (
+          <div className={`relative h-full w-full ${activeView === "videographer_admin" ? "flex flex-col flex-1" : "hidden"}`}>
+            <VideographerAdminWorkspace
+              key="videographer-admin-workspace-instance"
+              isDark={isDark}
+              onClose={() => setActiveView("chats")}
+              onTogglePanel={() => setSidebarOpen((prev) => !prev)}
+            />
+          </div>
+        ) : null}
+
         {activeView === "schedule" ? (
           <div className="relative h-full w-full flex flex-col flex-1">
             <ScheduleWorkspace
@@ -5824,7 +5888,7 @@ export default function Home() {
               />
             )}
           </div>
-        ) : activeView === "admin" ? (
+        ) : isAdmin && activeView === "admin" ? (
           <div className="h-full w-full flex flex-col flex-1">
             <AdminWorkspace
               key="admin-workspace-instance"
@@ -5834,7 +5898,7 @@ export default function Home() {
               onOpenAvatarModal={() => setShowAdminAvatarModal(true)}
             />
           </div>
-        ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || isHalamanActive ? null : (
+        ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || activeView === "videographer_admin" || isHalamanActive ? null : (
           <>
             {/* Top App Bar (Pure Floating Controls: absolute top-0, zero clipping barrier) */}
             <header className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-3.5 sm:px-6 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${

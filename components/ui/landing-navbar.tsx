@@ -32,7 +32,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onGetStarted, isDa
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 px-4 sm:px-6 md:px-10 pt-4 pointer-events-none">
+    <header className="fixed top-0 left-0 right-0 z-50 px-4 sm:px-6 md:px-10 pt-[max(1rem,env(safe-area-inset-top))] pointer-events-none">
       <div className="max-w-6xl mx-auto flex items-center justify-between">
         {/* Brand / Logo */}
         <Link

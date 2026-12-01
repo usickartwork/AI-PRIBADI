@@ -75,6 +75,14 @@ export const metadata: Metadata = {
     shortcut: "/favicon.ico?v=6",
     apple: "/apple-icon.png?v=6",
   },
+  appleWebApp: {
+    capable: true,
+    title: "OneMind",
+    statusBarStyle: "black-translucent",
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
 };
 
 export const viewport: Viewport = {
@@ -82,7 +90,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#18181b" },
+    { media: "(prefers-color-scheme: dark)", color: "#121215" },
     { media: "(prefers-color-scheme: light)", color: "#fafafc" },
   ],
   interactiveWidget: "resizes-content",
@@ -109,7 +117,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   try {
                     var saved = localStorage.getItem('usick-theme');
                     var isDark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                    var color = isDark ? '#18181b' : '#fafafc';
+                    var color = isDark ? '#121215' : '#fafafc';
                     if (isDark) {
                       document.documentElement.classList.add('dark');
                       document.documentElement.style.colorScheme = 'dark';
@@ -118,14 +126,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       document.documentElement.style.colorScheme = 'light';
                     }
                     var metas = document.querySelectorAll('meta[name="theme-color"]');
-                    metas.forEach(function(m) { m.setAttribute('content', color); });
+                    metas.forEach(function(m) {
+                      m.removeAttribute('media');
+                      m.setAttribute('content', color);
+                    });
                   } catch(e) {}
                 })();
               `,
             }}
           />
         </head>
-        <body className="min-h-screen w-full overflow-x-hidden flex flex-col bg-[#fafafc] dark:bg-[#121215] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-violet-100 dark:selection:bg-zinc-800 selection:text-violet-900 dark:selection:text-zinc-200">
+        <body className="min-h-[100dvh] h-full w-full overflow-x-hidden flex flex-col bg-[#fafafc] dark:bg-[#121215] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-violet-100 dark:selection:bg-zinc-800 selection:text-violet-900 dark:selection:text-zinc-200">
           {children}
         </body>
       </html>
