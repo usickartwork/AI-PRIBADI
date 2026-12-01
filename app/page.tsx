@@ -22,7 +22,7 @@ import {
   BookOpenIcon,
   ShieldCheckIcon,
   VideoCameraIcon,
-} from "@heroicons/react/24/solid";
+} from "@heroicons/react/24/outline";
 
 const Footer01 = dynamic(() => import("@/components/ui/footer-01"));
 import { CreatorBadge } from "@/components/ui/creator-badge";
@@ -4500,7 +4500,7 @@ export default function Home() {
       case "faith":
         return (
           <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M12 3v18M7 8h10" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 3v18M7 8h10" />
           </svg>
         );
       case "lainnya":
