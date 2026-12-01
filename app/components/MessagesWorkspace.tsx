@@ -378,6 +378,45 @@ const ChatInputBar = memo(function ChatInputBar({
 const memoryConversationsCache: Record<string, Conversation[]> = {};
 const memoryFriendsCache: Record<string, FriendsData> = {};
 const memoryMessagesCache: Record<string, ChatMessage[]> = {};
+const memoryMessagesMetaCache: Record<string, { hasMore: boolean; peerLastReadAt: string | null }> = {};
+
+function messagesDiffer(a: ChatMessage[], b: ChatMessage[]): boolean {
+  if (a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.isDeleted !== y.isDeleted ||
+      x.body !== y.body ||
+      Boolean(x.replyTo?.isDeleted) !== Boolean(y.replyTo?.isDeleted)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function persistMessagesCache(
+  convId: string,
+  msgs: ChatMessage[],
+  meta?: { hasMore?: boolean; peerLastReadAt?: string | null }
+) {
+  const confirmed = msgs.filter((m) => !m.pending);
+  memoryMessagesCache[convId] = confirmed;
+  if (meta) {
+    const prevMeta = memoryMessagesMetaCache[convId] || { hasMore: false, peerLastReadAt: null };
+    memoryMessagesMetaCache[convId] = {
+      hasMore: meta.hasMore ?? prevMeta.hasMore,
+      peerLastReadAt: meta.peerLastReadAt !== undefined ? meta.peerLastReadAt : prevMeta.peerLastReadAt,
+    };
+  }
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`msg_cache_${convId}`, JSON.stringify(confirmed.slice(-60)));
+    } catch {}
+  }
+}
 
 /* ─── Web Audio Warm Up ──────────────────────────────────────────────────── */
 let sharedAudioContext: AudioContext | null = null;
@@ -458,6 +497,51 @@ export default function MessagesWorkspace({
     }
     return true;
   });
+
+  // Hydrate cache seketika saat userId masuk/berubah agar daftar percakapan & isi chat siap tanpa jeda skeleton
+  useEffect(() => {
+    if (!userId) return;
+    let cachedConvs = memoryConversationsCache[userId];
+    if (!cachedConvs && typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`msg_convs_${userId}`);
+        if (raw) {
+          cachedConvs = JSON.parse(raw);
+          if (cachedConvs) memoryConversationsCache[userId] = cachedConvs;
+        }
+      } catch {}
+    }
+    if (cachedConvs && cachedConvs.length > 0) {
+      setConversations((prev) => (prev.length === 0 ? cachedConvs! : prev));
+      setListLoading(false);
+      if (typeof window !== "undefined") {
+        for (const c of cachedConvs.slice(0, 15)) {
+          if (!(c.id in memoryMessagesCache)) {
+            try {
+              const rawMsg = localStorage.getItem(`msg_cache_${c.id}`);
+              if (rawMsg) {
+                memoryMessagesCache[c.id] = JSON.parse(rawMsg);
+              }
+            } catch {}
+          }
+        }
+      }
+    }
+
+    let cachedFriends = memoryFriendsCache[userId];
+    if (!cachedFriends && typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`msg_friends_${userId}`);
+        if (raw) {
+          cachedFriends = JSON.parse(raw);
+          if (cachedFriends) memoryFriendsCache[userId] = cachedFriends;
+        }
+      } catch {}
+    }
+    if (cachedFriends) {
+      setFriendsData((prev) => (prev === EMPTY_FRIENDS ? cachedFriends! : prev));
+    }
+  }, [userId]);
 
   const [active, setActive] = useState<{ id: string; peer: PublicUser } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -640,6 +724,7 @@ export default function MessagesWorkspace({
   const isVisibleRef = useRef(Boolean(isVisible));
   isVisibleRef.current = Boolean(isVisible);
   const prefetchedStampRef = useRef<Record<string, string>>({});
+  const inFlightPrefetchRef = useRef<Map<string, Promise<void>>>(new Map());
   const messagesRef = useRef<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const chatPaneRef = useRef<HTMLElement>(null);
@@ -671,9 +756,9 @@ export default function MessagesWorkspace({
   useEffect(() => {
     messagesRef.current = messages;
     if (active?.id && messages.length > 0) {
-      memoryMessagesCache[active.id] = messages;
+      persistMessagesCache(active.id, messages, { hasMore, peerLastReadAt });
     }
-  }, [messages, active?.id]);
+  }, [messages, active?.id, hasMore, peerLastReadAt]);
 
   // Minta izin Web Notification secara graceful saat MessagesWorkspace aktif/mount
   useEffect(() => {
@@ -714,38 +799,79 @@ export default function MessagesWorkspace({
     window.setTimeout(() => setToast(null), 3500);
   }, []);
 
-  /* ─── Background Pre-fetch Messages ──────────────────────────────────── */
-  const prefetchMessages = useCallback(async (convList: Conversation[]) => {
-    if (!isVisibleRef.current || !convList || convList.length === 0) return;
-    for (const c of convList.slice(0, 15)) {
-      const stamp = c.lastMessageAt ?? "__empty__";
-      if (prefetchedStampRef.current[c.id] === stamp && c.id in memoryMessagesCache) {
-        continue;
-      }
-      if (!(c.id in memoryMessagesCache) && typeof window !== "undefined") {
-        try {
-          const raw = localStorage.getItem(`msg_cache_${c.id}`);
-          if (raw) {
-            memoryMessagesCache[c.id] = JSON.parse(raw);
-          }
-        } catch {}
-      }
+  /* ─── Background Pre-fetch Messages (Selalu aktif & paralel sejak awal masuk web) ─── */
+  const prefetchConversation = useCallback(async (convId: string, stamp?: string) => {
+    if (!convId) return;
+    if (stamp && prefetchedStampRef.current[convId] === stamp && convId in memoryMessagesCache) {
+      return;
+    }
+
+    const existingReq = inFlightPrefetchRef.current.get(convId);
+    if (existingReq) {
+      return existingReq;
+    }
+
+    if (!(convId in memoryMessagesCache) && typeof window !== "undefined") {
       try {
-        const res = await api<{ messages: ChatMessage[]; hasMore: boolean; peerLastReadAt: string | null }>(
-          `/api/messages/messages?conversationId=${c.id}`
-        );
-        if (res.messages) {
-          memoryMessagesCache[c.id] = res.messages;
-          prefetchedStampRef.current[c.id] = stamp;
-          if (typeof window !== "undefined") {
-            try {
-              localStorage.setItem(`msg_cache_${c.id}`, JSON.stringify(res.messages));
-            } catch {}
-          }
+        const raw = localStorage.getItem(`msg_cache_${convId}`);
+        if (raw) {
+          memoryMessagesCache[convId] = JSON.parse(raw);
         }
       } catch {}
     }
+
+    const req = (async () => {
+      try {
+        const res = await api<{ messages: ChatMessage[]; hasMore: boolean; peerLastReadAt: string | null }>(
+          `/api/messages/messages?conversationId=${convId}`
+        );
+        if (res.messages) {
+          persistMessagesCache(convId, res.messages, {
+            hasMore: res.hasMore,
+            peerLastReadAt: res.peerLastReadAt,
+          });
+          const latestStamp =
+            stamp || res.messages[res.messages.length - 1]?.createdAt || "__empty__";
+          prefetchedStampRef.current[convId] = latestStamp;
+
+          if (activeRef.current?.id === convId) {
+            setHasMore(res.hasMore);
+            setPeerLastReadAt(res.peerLastReadAt);
+            setMessages((prev) => {
+              const pending = prev.filter((m) => m.pending);
+              const prevConfirmed = prev.filter((m) => !m.pending);
+              if (!messagesDiffer(prevConfirmed, res.messages)) {
+                return prev;
+              }
+              const confirmedIds = new Set(res.messages.map((m) => m.id));
+              const remainingPending = pending.filter(
+                (p) => !res.messages.some((rm) => rm.fromMe && rm.body === p.body) && !confirmedIds.has(p.id)
+              );
+              return [...res.messages, ...remainingPending];
+            });
+          }
+        }
+      } catch {
+        /* diam */
+      } finally {
+        inFlightPrefetchRef.current.delete(convId);
+      }
+    })();
+
+    inFlightPrefetchRef.current.set(convId, req);
+    return req;
   }, []);
+
+  const prefetchMessages = useCallback(
+    async (convList: Conversation[]) => {
+      if (!convList || convList.length === 0) return;
+      const targets = convList.slice(0, 8);
+      await Promise.allSettled(
+        targets.map((c) => prefetchConversation(c.id, c.lastMessageAt ?? "__empty__"))
+      );
+    },
+    [prefetchConversation]
+  );
 
   /* ─── Loaders ─────────────────────────────────────────────────────────── */
   const loadConversations = useCallback(async () => {
@@ -864,18 +990,55 @@ export default function MessagesWorkspace({
   /* ─── Realtime Inbox & Periodic Polling ────────────────────────────────── */
   useEffect(() => {
     if (!userId) return;
-    const initialDelay = isVisibleRef.current ? 0 : 1500;
     const kick = window.setTimeout(() => {
       void loadConversations();
       if (isVisibleRef.current) {
         void loadFriends();
       }
-    }, initialDelay);
+    }, 0);
 
-    // 1. Supabase Broadcast inbox listener (instant ping when anyone sends message/request/call)
+    // 1. Supabase Broadcast inbox listener (instant ping + live message cache sync)
     const inboxChannel = supabase
       .channel(`inbox_${userId}`)
-      .on("broadcast", { event: "inbox_ping" }, () => {
+      .on("broadcast", { event: "inbox_ping" }, ({ payload }: { payload?: { conversationId?: string; message?: ChatMessage } }) => {
+        if (payload?.conversationId && payload?.message?.id) {
+          const convId = payload.conversationId;
+          const incomingMsg: ChatMessage = { ...payload.message, fromMe: false };
+          const cached = memoryMessagesCache[convId] || [];
+          if (!cached.some((m) => m.id === incomingMsg.id)) {
+            persistMessagesCache(convId, [...cached, incomingMsg]);
+          }
+          prefetchedStampRef.current[convId] = incomingMsg.createdAt;
+
+          const isCurrentlyReading =
+            activeRef.current?.id === convId &&
+            isVisibleRef.current &&
+            document.visibilityState === "visible";
+
+          if (activeRef.current?.id === convId) {
+            setMessages((prev) =>
+              prev.some((m) => m.id === incomingMsg.id) ? prev : [...prev, incomingMsg]
+            );
+          }
+
+          setConversations((prev) => {
+            const existing = prev.find((c) => c.id === convId);
+            if (!existing) return prev;
+            const updated: Conversation = {
+              ...existing,
+              lastMessage: (incomingMsg.body || "").slice(0, 140),
+              lastMessageFromMe: false,
+              lastMessageAt: incomingMsg.createdAt,
+              unread: isCurrentlyReading ? 0 : (existing.unread || 0) + 1,
+            };
+            const nextList = [updated, ...prev.filter((c) => c.id !== convId)];
+            if (userId) {
+              memoryConversationsCache[userId] = nextList;
+            }
+            return nextList;
+          });
+        }
+
         void loadConversations();
         if (isVisibleRef.current) {
           void loadFriends();
@@ -1015,7 +1178,11 @@ export default function MessagesWorkspace({
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "msg_conversations" },
-        () => {
+        (payload) => {
+          const row = payload.new as { id?: string; last_message_at?: string } | null;
+          if (row?.id) {
+            void prefetchConversation(row.id, row.last_message_at);
+          }
           void loadConversations();
         }
       )
@@ -1060,7 +1227,7 @@ export default function MessagesWorkspace({
       window.clearInterval(listTimer);
       void supabase.removeChannel(inboxChannel);
     };
-  }, [userId, loadConversations, loadFriends, sendSignal, clearCallTimeout]);
+  }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout]);
 
   /* ─── Active Chat Realtime (postgres_changes + Broadcast + Polling) ─── */
   useEffect(() => {
@@ -1198,28 +1365,47 @@ export default function MessagesWorkspace({
         } catch {}
       }
 
+      const cachedMeta = memoryMessagesMetaCache[conv.id];
+      stickToBottomRef.current = true;
+
       if (cached && cached.length > 0) {
         setMessages(cached);
+        setHasMore(cachedMeta?.hasMore ?? false);
+        setPeerLastReadAt(cachedMeta?.peerLastReadAt ?? null);
         setChatLoading(false);
       } else {
         setMessages([]);
+        setHasMore(false);
+        setPeerLastReadAt(null);
         setChatLoading(true);
       }
-      setHasMore(false);
-      setPeerLastReadAt(null);
-      stickToBottomRef.current = true;
+
       try {
         const data = await api<{ messages: ChatMessage[]; hasMore: boolean; peerLastReadAt: string | null }>(
           `/api/messages/messages?conversationId=${conv.id}`
         );
-        if (activeRef.current?.id !== conv.id) return;
-        setMessages(data.messages);
-        memoryMessagesCache[conv.id] = data.messages;
-        if (typeof window !== "undefined") {
-          try {
-            localStorage.setItem(`msg_cache_${conv.id}`, JSON.stringify(data.messages));
-          } catch {}
+        persistMessagesCache(conv.id, data.messages, {
+          hasMore: data.hasMore,
+          peerLastReadAt: data.peerLastReadAt,
+        });
+        const latestStamp = data.messages[data.messages.length - 1]?.createdAt;
+        if (latestStamp) {
+          prefetchedStampRef.current[conv.id] = latestStamp;
         }
+        if (activeRef.current?.id !== conv.id) return;
+
+        setMessages((prev) => {
+          const pending = prev.filter((m) => m.pending);
+          const prevConfirmed = prev.filter((m) => !m.pending);
+          if (!messagesDiffer(prevConfirmed, data.messages)) {
+            return prev;
+          }
+          const confirmedIds = new Set(data.messages.map((m) => m.id));
+          const remainingPending = pending.filter(
+            (p) => !data.messages.some((rm) => rm.fromMe && rm.body === p.body) && !confirmedIds.has(p.id)
+          );
+          return [...data.messages, ...remainingPending];
+        });
         setHasMore(data.hasMore);
         setPeerLastReadAt(data.peerLastReadAt);
         void markRead(conv.id);
@@ -1293,11 +1479,11 @@ export default function MessagesWorkspace({
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (stickToBottomRef.current) {
       scrollToBottom(false);
     }
-  }, [messages, scrollToBottom]);
+  }, [active?.id, messages, scrollToBottom]);
 
   // Pantau perubahan ukuran layar / keyboard virtual di mobile (iOS Safari & Android) secara native tanpa lag
   useEffect(() => {
@@ -1406,8 +1592,11 @@ export default function MessagesWorkspace({
         });
         setMessages((prev) => {
           const without = prev.filter((m) => m.id !== tempId && m.id !== data.message.id);
-          return [...without, data.message];
+          const nextMsgs = [...without, data.message];
+          persistMessagesCache(active.id, nextMsgs);
+          return nextMsgs;
         });
+        prefetchedStampRef.current[active.id] = data.message.createdAt;
         setConversations((prev) => {
           const existing = prev.find((c) => c.id === active.id);
           const updated: Conversation = {
@@ -1434,7 +1623,10 @@ export default function MessagesWorkspace({
           void peerInbox.send({
             type: "broadcast",
             event: "inbox_ping",
-            payload: {},
+            payload: {
+              conversationId: active.id,
+              message: { ...data.message, fromMe: false },
+            },
           });
         } catch {
           // ignore
@@ -2024,6 +2216,8 @@ export default function MessagesWorkspace({
         return (
           <li key={c.id}>
             <button
+              onPointerEnter={() => void prefetchConversation(c.id, c.lastMessageAt ?? "__empty__")}
+              onTouchStart={() => void prefetchConversation(c.id, c.lastMessageAt ?? "__empty__")}
               onClick={() => openConversation({ id: c.id, peer: c.peer })}
               className={`w-full flex items-center gap-3.5 px-3.5 py-3 text-left transition-all cursor-pointer rounded-2xl ${
                 active?.id === c.id ? activeRow : hoverRow
