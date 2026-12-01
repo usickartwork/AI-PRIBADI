@@ -4960,8 +4960,8 @@ export default function Home() {
         onClick={(e) => e.stopPropagation()}
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r ${
           isDark
-            ? "border-white/10 bg-black/80 text-zinc-200"
-            : "border-zinc-200/80 bg-white/85 text-zinc-900"
+            ? "border-white/10 bg-black/40 text-zinc-200"
+            : "border-zinc-200/80 bg-white/80 text-zinc-900"
         } backdrop-blur-xl md:shadow-none overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
           sidebarOpen
             ? "visible translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
