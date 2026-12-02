@@ -7308,10 +7308,10 @@ export default function Home() {
                 }
               : undefined
           }
-          className={`flex-1 w-full overflow-y-auto overflow-x-hidden min-h-0 px-3.5 sm:px-6 flex flex-col pt-[calc(max(1rem,env(safe-area-inset-top))+4.25rem)] sm:pt-[calc(max(1rem,env(safe-area-inset-top))+4.5rem)] ${
+          className={`flex-1 w-full overflow-y-auto overflow-x-hidden min-h-0 px-3.5 sm:px-6 flex flex-col ${
             messages.length === 0
-              ? "pb-32 sm:pb-36"
-              : "pb-36 sm:pb-40"
+              ? "pt-2 sm:pt-3 pb-32 sm:pb-36"
+              : "pt-[calc(max(1rem,env(safe-area-inset-top))+4.25rem)] sm:pt-[calc(max(1rem,env(safe-area-inset-top))+4.5rem)] pb-36 sm:pb-40"
           }`}
         >
           <div className={`mx-auto max-w-3xl w-full ${messages.length === 0 ? "flex-1 flex flex-col items-center justify-center my-auto" : "space-y-4 sm:space-y-6"}`}>
@@ -7386,7 +7386,7 @@ export default function Home() {
               const mobileGreetingSubtitle = "What would you like to build or explore today?";
 
               return (
-                <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-2xl mx-auto my-auto translate-y-4 sm:translate-y-8 md:translate-y-10">
+                <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-2xl mx-auto my-auto translate-y-0 sm:translate-y-2 md:translate-y-3">
                   
                   {/* Usick One Animated Avatar Icon (Pure White in Dark Mode, Obsidian in Light Mode) */}
                   <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
