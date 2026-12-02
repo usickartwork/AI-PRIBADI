@@ -1427,44 +1427,44 @@ export function ScheduleWorkspace({
         isDark ? "text-zinc-100" : "text-zinc-900"
       }`}
     >
-      {/* ─── Top Header Bar (Clean, Floating, Serasi Tab Chat) ─── */}
+      {/* ─── Top Header Bar (Clean, Floating, Crisp High-Contrast) ─── */}
       <header
-        className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-3.5 sm:px-6 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
+        className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3 pt-[max(1rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
           isDark ? "text-white" : "text-zinc-900"
         }`}
       >
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center gap-2.5 pointer-events-auto">
           {/* 3-line hamburger menu button on the LEFT */}
           {onTogglePanel && (
             <button
               onClick={onTogglePanel}
-              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+              className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                 isDark
-                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                  : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                  : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
               }`}
               title="Menu Panel"
               aria-label="Menu Panel"
             >
-              <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
           )}
         </div>
 
         {/* Header Action: Daftar Agenda Toggle Button dengan Indikator Lingkaran */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center gap-2.5 pointer-events-auto">
           <button
             onClick={() => setCurrentTab(currentTab === "chat" ? "list" : "chat")}
-            className={`flex h-10 sm:h-11 ${isGoogleConnected ? "px-3 sm:px-3.5 gap-2" : "w-10 sm:w-11"} items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+            className={`flex h-11 sm:h-12 ${isGoogleConnected ? "px-3.5 sm:px-4 gap-2" : "w-11 sm:w-12"} items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
               currentTab === "list"
                 ? isDark
-                  ? "bg-white text-black shadow-xs"
-                  : "bg-black text-white shadow-xs"
+                  ? "bg-white text-black border border-white shadow-white/15"
+                  : "bg-black text-white border border-black shadow-black/15"
                 : isDark
-                ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
             }`}
             title={currentTab === "list" ? "Chat Jadwal" : "Daftar Agenda"}
             aria-label={currentTab === "list" ? "Chat Jadwal" : "Daftar Agenda"}
@@ -1476,12 +1476,12 @@ export function ScheduleWorkspace({
               </span>
             )}
             {currentTab === "list" ? (
-              <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+              <svg className="w-6 h-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
               </svg>
             ) : (
-              <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              <svg className="w-6 h-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
             )}
           </button>

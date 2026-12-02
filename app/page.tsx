@@ -7,7 +7,7 @@ import { IntroLoader, useAppInitializer } from "./components/IntroLoader";
 import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
-import { MessageCircleDashed } from "lucide-react";
+import { MessageCircleDashed, Mic, Square } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -784,6 +784,11 @@ export default function Home() {
   }, [isClerkLoaded, refreshSubscription]);
 
   const [input, setInput] = useState("");
+  const [isDictating, setIsDictating] = useState(false);
+  const dictationRecRef = useRef<any>(null);
+  const dictationPrefixRef = useRef<string>("");
+  const dictationFinalRef = useRef<string>("");
+  const dictationLastFinalIdxRef = useRef<number>(-1);
   const [isStreaming, setIsStreaming] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -2728,6 +2733,7 @@ export default function Home() {
         : "");
     if ((!text && !activeImage && !activeFile) || isStreaming) return;
 
+    stopDictation();
     setSelectedImage(null);
     setSelectedFile(null);
     closeSidebarOnMobile();
@@ -3321,6 +3327,7 @@ export default function Home() {
       window.speechSynthesis.cancel();
       setSpeakingMessageId(null);
     }
+    stopDictation();
     closeSidebarOnMobile();
     setIsTemporaryChat(false);
     setTemporaryMessages([]);
@@ -3355,6 +3362,7 @@ export default function Home() {
       window.speechSynthesis.cancel();
       setSpeakingMessageId(null);
     }
+    stopDictation();
     closeSidebarOnMobile();
     setError(null);
     setIsStreaming(false);
@@ -3635,6 +3643,114 @@ export default function Home() {
       textareaRef.current.style.height = "auto";
     }
   }, [input]);
+
+  const stopDictation = useCallback(() => {
+    const rec = dictationRecRef.current;
+    dictationRecRef.current = null;
+    if (rec) {
+      try {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.stop();
+      } catch {}
+    }
+    setIsDictating(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopDictation();
+    };
+  }, [stopDictation]);
+
+  const toggleDictation = () => {
+    if (isDictating) {
+      stopDictation();
+      return;
+    }
+    if (typeof window === "undefined") return;
+
+    const SpeechRecognitionCtor =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognitionCtor) {
+      setError(
+        "Browser ini belum mendukung fitur Speech-to-Text (dikte suara). Gunakan Chrome, Safari, atau Edge terbaru."
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = "id-ID";
+
+      dictationPrefixRef.current = input.trimEnd();
+      dictationFinalRef.current = "";
+      dictationLastFinalIdxRef.current = -1;
+
+      recognition.onresult = (event: any) => {
+        let interimChunk = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = result?.[0]?.transcript || "";
+          if (result?.isFinal) {
+            if (i > dictationLastFinalIdxRef.current) {
+              dictationLastFinalIdxRef.current = i;
+              const clean = transcript.trim();
+              if (clean) {
+                dictationFinalRef.current = dictationFinalRef.current
+                  ? `${dictationFinalRef.current} ${clean}`
+                  : clean;
+              }
+            }
+          } else {
+            interimChunk += transcript;
+          }
+        }
+
+        const spoken = [dictationFinalRef.current, interimChunk.trim()]
+          .filter(Boolean)
+          .join(" ");
+        const combined = [dictationPrefixRef.current, spoken]
+          .filter(Boolean)
+          .join(" ");
+
+        setInput(combined);
+        requestAnimationFrame(() => {
+          autoResize();
+        });
+      };
+
+      recognition.onerror = (e: any) => {
+        if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
+          setError(
+            "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk menggunakan dikte suara."
+          );
+        } else if (e?.error === "audio-capture") {
+          setError("Mikrofon tidak terdeteksi di perangkat ini.");
+        } else if (e?.error && e.error !== "aborted" && e.error !== "no-speech") {
+          setError(`Gagal menangkap suara (${e.error}).`);
+        }
+        stopDictation();
+      };
+
+      recognition.onend = () => {
+        dictationRecRef.current = null;
+        setIsDictating(false);
+      };
+
+      dictationRecRef.current = recognition;
+      setError(null);
+      setIsDictating(true);
+      recognition.start();
+    } catch {
+      stopDictation();
+      setError("Tidak dapat memulai mikrofon. Pastikan izin mikrofon aktif.");
+    }
+  };
 
   const copyMessage = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -3934,12 +4050,15 @@ export default function Home() {
             ref={textareaRef}
             value={input}
             onChange={(e) => {
+              if (isDictating) stopDictation();
               setInput(e.target.value);
               autoResize();
             }}
             onKeyDown={handleKeyDown}
             placeholder={
-              selectedImage
+              isDictating
+                ? "Sedang mendengarkan suara Anda..."
+                : selectedImage
                 ? "Ketik perintah untuk foto ini (misal: analisis, jelaskan, terjemahkan)..."
                 : selectedFile
                 ? `Ketik perintah untuk file ${selectedFile.name}...`
@@ -4146,8 +4265,30 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Right Side: Send / Stop Circular Button */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Side: Speech-to-Text + Send / Stop / Voice Assistant */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {!isStreaming && (
+              <button
+                type="button"
+                onClick={toggleDictation}
+                aria-pressed={isDictating}
+                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition cursor-pointer ${
+                  isDictating
+                    ? "bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-500/30 animate-pulse"
+                    : isDark
+                    ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70"
+                    : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200"
+                }`}
+                title={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks (Speech-to-Text)"}
+                aria-label={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks"}
+              >
+                {isDictating ? (
+                  <Square className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
+                ) : (
+                  <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5" strokeWidth={2.1} />
+                )}
+              </button>
+            )}
             {isStreaming ? (
               <button
                 type="button"
@@ -4183,6 +4324,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => {
+                  if (isDictating) stopDictation();
                   if (typeof window !== "undefined") {
                     try {
                       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -5597,28 +5739,28 @@ export default function Home() {
         ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || activeView === "videographer_admin" || isHalamanActive ? null : (
           <div className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch">
             {/* Top App Bar (Pure Floating Controls: absolute top-0, zero clipping barrier) */}
-            <header className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-3.5 sm:px-6 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
+            <header className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3 pt-[max(1rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
               isDark ? "text-white" : "text-zinc-900"
             }`}>
-              <div className="flex items-center gap-2 pointer-events-auto">
-                {/* 3-line hamburger menu button on the LEFT (crisp circle, tanpa blur) */}
+              <div className="flex items-center gap-2.5 pointer-events-auto">
+                {/* 3-line hamburger menu button on the LEFT (crisp circle, tanpa blur, jelas di mobile) */}
                 <button
                   onClick={() => setSidebarOpen((prev) => !prev)}
-                  className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                   }`}
                   title="Menu Panel"
                   aria-label="Menu Panel"
                 >
-                  <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="flex items-center gap-2.5 pointer-events-auto">
                 {/* Share Project Button (disembunyikan saat Obrolan Sementara aktif) */}
                 {messages.length > 0 && !isTemporaryChat && (
                   <button
@@ -5639,16 +5781,16 @@ export default function Home() {
                       setSharingSession(cur);
                       setShowShareModal(true);
                     }}
-                    className={`flex h-10 sm:h-11 px-3 sm:px-3.5 items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-11 sm:h-12 px-3.5 sm:px-4 items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                        : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                     }`}
                     title="Bagikan Project (Share)"
                     aria-label="Bagikan Project"
                   >
-                    <svg className="w-4 h-4 sm:w-4.5 sm:h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
                     <span className="text-xs sm:text-[13px] font-medium hidden sm:inline">Share</span>
                   </button>
@@ -5658,16 +5800,16 @@ export default function Home() {
                 {messages.length > 0 && !isTemporaryChat && (
                   <button
                     onClick={newChat}
-                    className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                        : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                     }`}
                     title="New Chat"
                     aria-label="New Chat"
                   >
-                    <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 4v16m8-8H4" />
                     </svg>
                   </button>
                 )}
@@ -5679,17 +5821,17 @@ export default function Home() {
                   aria-pressed={isTemporaryChat}
                   title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
                   aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
-                  className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                     isTemporaryChat
                       ? isDark
-                        ? "bg-white text-black hover:bg-zinc-200 border border-white shadow-white/15"
-                        : "bg-black text-white hover:bg-zinc-800 border border-black shadow-black/15"
+                        ? "bg-white text-black hover:bg-zinc-200 border border-white shadow-white/20"
+                        : "bg-black text-white hover:bg-zinc-800 border border-black shadow-black/20"
                       : isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                   }`}
                 >
-                  <MessageCircleDashed className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={1.9} />
+                  <MessageCircleDashed className="w-6 h-6" strokeWidth={2.1} />
                 </button>
               </div>
             </header>
@@ -5712,7 +5854,7 @@ export default function Home() {
           className={`h-full w-full overflow-y-auto min-h-0 px-3.5 sm:px-6 flex flex-col ${
             messages.length === 0
               ? "pt-3 sm:pt-4 pb-32 sm:pb-36"
-              : "pt-[max(3.75rem,calc(env(safe-area-inset-top)+2.75rem))] pb-36 sm:pb-40"
+              : "pt-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] pb-36 sm:pb-40"
           }`}
         >
           <div className={`mx-auto max-w-3xl w-full ${messages.length === 0 ? "flex-1 flex flex-col items-center justify-center my-auto" : "space-y-4 sm:space-y-6"}`}>
@@ -5739,55 +5881,36 @@ export default function Home() {
               </div>
             )}
 
-            {/* ─── BANNER OBROLAN SEMENTARA (SAAT ADA PESAN) ─── */}
+            {/* ─── BANNER OBROLAN SEMENTARA (SAAT ADA PESAN - PURE TEXT) ─── */}
             {isTemporaryChat && messages.length > 0 && (
-              <div className="flex justify-center pt-1 pb-1 animate-in fade-in-0 duration-200">
-                <div
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-medium ${
-                    isDark
-                      ? "bg-zinc-900/90 border-white/10 text-zinc-300"
-                      : "bg-white/95 border-black/10 text-zinc-700 shadow-2xs"
-                  }`}
-                >
-                  <MessageCircleDashed className="w-3.5 h-3.5 shrink-0" />
-                  <span>Obrolan Sementara • Tidak tersimpan ke riwayat</span>
+              <div className="flex justify-center pt-1 pb-1 animate-in fade-in-0 duration-200 select-none text-center">
+                <p className={`text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                  <strong className={`font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    Obrolan Sementara
+                  </strong>
+                  {" · Mode Samaran · "}
                   <button
                     type="button"
                     onClick={toggleTemporaryChat}
-                    className={`ml-1 underline underline-offset-2 font-semibold cursor-pointer ${
-                      isDark ? "text-white hover:text-zinc-300" : "text-black hover:text-zinc-600"
+                    className={`underline underline-offset-2 font-semibold cursor-pointer ${
+                      isDark ? "text-zinc-200 hover:text-white" : "text-zinc-800 hover:text-black"
                     }`}
                   >
                     Tutup
                   </button>
-                </div>
+                </p>
               </div>
             )}
 
             {/* ─── HERO / EMPTY STATE (Pure Star Icon without Box, Centered) ─── */}
             {messages.length === 0 && (isTemporaryChat ? (
               <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-4 sm:translate-y-8 md:translate-y-10 px-4">
-                <div
-                  className={`mb-4 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full border ${
-                    isDark
-                      ? "bg-zinc-900 border-white/15 text-white shadow-lg shadow-black/40"
-                      : "bg-white border-black/10 text-black shadow-md shadow-black/5"
-                  }`}
-                >
-                  <MessageCircleDashed className="w-7 h-7 sm:w-8 sm:h-8" strokeWidth={1.8} />
-                </div>
-                <span
-                  className={`mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider border ${
-                    isDark
-                      ? "bg-white/10 border-white/15 text-zinc-200"
-                      : "bg-black/5 border-black/10 text-zinc-800"
-                  }`}
-                >
-                  Mode Samaran
-                </span>
-                <h1 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+                <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
                   Obrolan Sementara
-                </h1>
+                </p>
+                <p className={`mt-1.5 text-sm font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
+                  Mode Samaran
+                </p>
                 <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                   Percakapan ini tidak akan disimpan ke database maupun riwayat chat. Saat ditutup, seluruh obrolan langsung hilang.
                 </p>

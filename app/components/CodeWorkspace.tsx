@@ -7347,26 +7347,26 @@ ${pqGate.map((q) => `* [${q.passed ? "PASS" : "FAIL"}] (${q.severity}) **${q.id}
         </div>
       )}
 
-      {/* ─── Top Header Bar (Clean, Floating, Serasi Tab Chat) ─── */}
+      {/* ─── Top Header Bar (Clean, Floating, Crisp High-Contrast) ─── */}
       <header
-        className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-3.5 sm:px-6 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
+        className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3 pt-[max(1rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
           isDark ? "text-white" : "text-zinc-900"
         }`}
       >
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center gap-2.5 pointer-events-auto">
           {onTogglePanel && (
             <button
               onClick={onTogglePanel}
-              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+              className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                 isDark
-                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                  : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                  : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
               }`}
               title="Menu Panel"
               aria-label="Menu Panel"
             >
-              <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
           )}
@@ -7523,23 +7523,23 @@ ${pqGate.map((q) => `* [${q.passed ? "PASS" : "FAIL"}] (${q.severity}) **${q.id}
             </div>
           )}
 
-          {/* Tombol File Project di Kanan Atas (liquid glass circle identik tab chat) */}
+          {/* Tombol File Project di Kanan Atas (crisp solid circle, tanpa blur) */}
           <button
             onClick={() => setShowProjectDrawer((prev) => !prev)}
-            className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+            className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
               showProjectDrawer
                 ? isDark
-                  ? "bg-white text-black shadow-xs"
-                  : "bg-black text-white shadow-xs"
+                  ? "bg-white text-black border border-white shadow-white/20"
+                  : "bg-black text-white border border-black shadow-black/20"
                 : isDark
-                ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
             }`}
             title="File &amp; Project"
             aria-label="File &amp; Project"
           >
-            <svg className="w-5 h-5 sm:w-5.5 sm:h-5.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
             </svg>
           </button>
         </div>

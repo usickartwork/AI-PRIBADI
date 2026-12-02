@@ -5419,7 +5419,7 @@ export function MusicWorkspace({
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden min-w-0">
           {/* ─── TOP HEADER BAR (Clean, Transparent, Minimalist) ─── */}
           <header
-            className="shrink-0 w-full z-20 flex items-center justify-between px-3.5 sm:px-8 py-2.5 sm:py-3.5 bg-transparent border-none transition"
+            className="shrink-0 w-full z-20 flex items-center justify-between px-4 sm:px-8 py-3 sm:py-3.5 pt-[max(1rem,env(safe-area-inset-top))] bg-transparent border-none transition"
           >
             {/* Left: Hamburger & Brand Title */}
             <div className="flex items-center gap-2.5 min-w-0">
@@ -5427,14 +5427,15 @@ export function MusicWorkspace({
                 <button
                   onClick={onTogglePanel}
                   title="Menu Panel"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  aria-label="Menu Panel"
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white"
-                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                   }`}
                 >
-                  <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
                 </button>
               )}
@@ -5451,18 +5452,18 @@ export function MusicWorkspace({
                 title="Siaran Radio Populer 24/7"
                 aria-label="Siaran Radio Populer 24/7"
                 aria-expanded={isRadioMenuOpen}
-                className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                   isRadioMenuOpen
                     ? isDark
-                      ? "bg-white text-black border border-white shadow-md shadow-white/10"
-                      : "bg-black text-white border border-black shadow-md shadow-black/10"
+                      ? "bg-white text-black border border-white shadow-md shadow-white/15"
+                      : "bg-black text-white border border-black shadow-md shadow-black/15"
                     : currentTrack?.isLiveRadio && isPlaying
                     ? isDark
-                      ? "bg-zinc-800 text-white border border-white/20 shadow-sm"
-                      : "bg-zinc-200 text-black border border-black/15 shadow-sm"
+                      ? "bg-zinc-800 text-white border border-white/25 shadow-sm"
+                      : "bg-zinc-200 text-black border border-black/20 shadow-sm"
                     : isDark
-                    ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                    : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                    ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
+                    : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
                 }`}
               >
                 <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
