@@ -2207,6 +2207,8 @@ export default function Home() {
   const sidebarRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const cornerMasksRef = useRef<HTMLDivElement | null>(null);
+  const seamBridgeRef = useRef<HTMLDivElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2415,6 +2417,15 @@ export default function Home() {
       backdropRef.current.style.removeProperty("--backdrop-to");
       backdropRef.current.style.removeProperty("--drawer-dur");
     }
+    for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
+      if (!el) continue;
+      el.style.animation = "";
+      el.style.transition = "";
+      el.style.opacity = "";
+      el.style.removeProperty("--backdrop-from");
+      el.style.removeProperty("--backdrop-to");
+      el.style.removeProperty("--drawer-dur");
+    }
   }, []);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
@@ -2487,6 +2498,11 @@ export default function Home() {
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
       }
+      for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
+        if (!el) continue;
+        el.style.animation = "none";
+        el.style.transition = "none";
+      }
     };
 
     const applyDragPositions = (currentPos: number, drawerWidth: number) => {
@@ -2504,6 +2520,12 @@ export default function Home() {
       }
       if (backdrop) {
         backdrop.style.opacity = String(progress);
+      }
+      if (cornerMasksRef.current) {
+        cornerMasksRef.current.style.opacity = String(progress);
+      }
+      if (seamBridgeRef.current) {
+        seamBridgeRef.current.style.opacity = String(progress);
       }
     };
 
@@ -2765,6 +2787,14 @@ export default function Home() {
         backdrop.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
+      }
+      for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
+        if (!el) continue;
+        el.style.transition = "none";
+        el.style.setProperty("--backdrop-from", String(fromProgress));
+        el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
+        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        el.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
       }
 
       sidebarOpenRef.current = shouldOpen;
@@ -6282,11 +6312,12 @@ export default function Home() {
       >
         {/* Jembatan anti-celah subpixel di belakang lengkungan halaman kanan */}
         <div
+          ref={seamBridgeRef}
           data-drawer-seam-bridge="true"
           aria-hidden="true"
           className={`pointer-events-none absolute inset-y-0 -right-1 w-1.5 md:hidden ${
             isDark ? "bg-[#141414]" : "bg-white"
-          } transition-opacity duration-150 ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
+          } transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
         />
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem] overflow-hidden">
           {/* Brand & Logo Header */}
@@ -6895,9 +6926,10 @@ export default function Home() {
       >
         {/* Masker sudut lengkung luar 38px sewarna panel agar lengkungan halaman kanan menyatu sempurna dengan panel */}
         <div
+          ref={cornerMasksRef}
           data-drawer-corner-masks="true"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity duration-150 ${
+          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
             sidebarOpen ? "opacity-100" : "opacity-0"
           }`}
         >
