@@ -392,6 +392,15 @@ function visibleProviders(providers: readonly ModelPickerProvider[]) {
   return providers.filter((provider) => visibleModels(provider).length > 0);
 }
 
+function isUsickEntry(provider: ModelPickerProvider, model: ModelPickerModel) {
+  return (
+    provider.id.toLowerCase() === "usick" ||
+    provider.name.toLowerCase().includes("usick") ||
+    model.name.toLowerCase().includes("usick") ||
+    model.id.toLowerCase().includes("usick")
+  );
+}
+
 /** Name, id, description, and provider name all count as a hit. */
 function matchesQuery(
   model: ModelPickerModel,
@@ -650,14 +659,15 @@ export function ModelPicker({
     if (searching) {
       return rails.flatMap((provider) =>
         visibleModels(provider)
-          .filter((model) => matchesQuery(model, provider, search))
-          .map((model) => ({ provider, model })),
+          .map((model, providerIndex) => ({ provider, model, providerIndex }))
+          .filter(({ model, provider: prov }) => matchesQuery(model, prov, search)),
       );
     }
     return rails.flatMap((provider) =>
-      visibleModels(provider).map((model) => ({
+      visibleModels(provider).map((model, providerIndex) => ({
         provider,
         model,
+        providerIndex,
       })),
     );
   }, [rails, search, searching]);
@@ -1019,8 +1029,9 @@ export function ModelPicker({
                           {`No models match "${query.trim()}"`}
                         </p>
                       ) : searching ? (
-                        rows.map(({ provider, model }, index) => {
+                        rows.map(({ provider, model, providerIndex }, index) => {
                           const isSelected = model.id === selectedId;
+                          const hideNumber = isUsickEntry(provider, model);
                           return (
                             <div
                               key={model.id}
@@ -1046,9 +1057,11 @@ export function ModelPicker({
                                 model.disabled && "cursor-not-allowed opacity-45",
                               )}
                             >
-                              <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
-                                {index + 1}.
-                              </span>
+                              {!hideNumber ? (
+                                <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
+                                  {providerIndex + 1}.
+                                </span>
+                              ) : null}
                               <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border/60">
                                 <ProviderGlyph provider={provider} />
                               </span>
@@ -1105,9 +1118,10 @@ export function ModelPicker({
                                   <ProviderGlyph provider={provider} className="size-3.5" />
                                   <span translate="no">{provider.name}</span>
                                 </div>
-                                {items.map((model) => {
+                                {items.map((model, itemIdx) => {
                                   const currentIdx = flatIndex++;
                                   const isSelected = model.id === selectedId;
+                                  const hideNumber = isUsickEntry(provider, model);
                                   return (
                                     <div
                                       key={model.id}
@@ -1133,9 +1147,11 @@ export function ModelPicker({
                                         model.disabled && "cursor-not-allowed opacity-45",
                                       )}
                                     >
-                                      <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
-                                        {currentIdx + 1}.
-                                      </span>
+                                      {!hideNumber ? (
+                                        <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
+                                          {itemIdx + 1}.
+                                        </span>
+                                      ) : null}
                                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                         <span className="flex w-full min-w-0 items-center gap-1.5">
                                           <span
