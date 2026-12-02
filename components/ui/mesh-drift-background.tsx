@@ -420,6 +420,7 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
     if (uCursorLoc) gl.uniform4f(uCursorLoc, 0.00, 2.0, 0.65, 0.46);
 
     let animationFrameId: number | null = null;
+    let drawerMotionPaused = false;
     const startTime = performance.now();
     let lastRenderTime = 0;
     const targetFpsInterval = 1000 / 30; // 30 FPS untuk background gradasi halus, menghemat GPU drastis
@@ -449,7 +450,7 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
     const render = (currentTime: number) => {
       animationFrameId = requestAnimationFrame(render);
 
-      if (pausedRef.current) return;
+      if (pausedRef.current || drawerMotionPaused) return;
 
       const delta = currentTime - lastRenderTime;
       if (delta < targetFpsInterval) return;
@@ -484,7 +485,12 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
       }
     };
 
+    const handleDrawerMotion = (ev: Event) => {
+      drawerMotionPaused = Boolean((ev as CustomEvent<boolean>).detail);
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("onemind-drawer-motion", handleDrawerMotion);
 
     return () => {
       if (animationFrameId !== null) {
@@ -494,6 +500,7 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
       window.removeEventListener("orientationchange", resize);
       vv?.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("onemind-drawer-motion", handleDrawerMotion);
 
       if (positionBuffer) gl.deleteBuffer(positionBuffer);
       if (program) gl.deleteProgram(program);

@@ -2361,6 +2361,9 @@ export default function Home() {
   }, []);
 
   const clearDragStyles = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
+    }
     if (sidebarRef.current) {
       sidebarRef.current.style.transition = "";
       sidebarRef.current.style.translate = "";
@@ -2425,6 +2428,7 @@ export default function Home() {
     };
 
     const beginDragStyles = () => {
+      window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
@@ -6136,7 +6140,7 @@ export default function Home() {
           isDark
             ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform md:static ${
+        } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] md:static ${
           sidebarOpen
             ? "translate-x-0 opacity-100 pointer-events-auto md:w-72 lg:w-80"
             : "-translate-x-full max-md:opacity-100 pointer-events-none md:translate-x-0 md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
@@ -6743,7 +6747,7 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
+        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] ${
           sidebarOpen ? "max-md:translate-x-[min(78vw,300px)]" : "max-md:translate-x-0"
         }`}
       >
@@ -6762,7 +6766,7 @@ export default function Home() {
             clearDragStyles();
             setSidebarOpen(false);
           }}
-          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-300 ${
+          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-300 max-md:will-change-[opacity] ${
             sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
           }`}
           aria-hidden="true"
