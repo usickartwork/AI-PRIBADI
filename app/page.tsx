@@ -2188,7 +2188,10 @@ export default function Home() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const isSnapAnimatingRef = useRef<boolean>(false);
+  const justDraggedRef = useRef<boolean>(false);
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
 
   const handleCameraUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2362,6 +2365,10 @@ export default function Home() {
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
     }
+    if (mainRef.current) {
+      mainRef.current.style.transition = "";
+      mainRef.current.style.transform = "";
+    }
     if (backdropRef.current) {
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
@@ -2370,44 +2377,76 @@ export default function Home() {
     }
   }, []);
 
-  // Pastikan inline style selalu bersih saat state sidebarOpen berubah
+  // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
   useEffect(() => {
-    clearDragStyles();
+    if (!isSnapAnimatingRef.current) {
+      clearDragStyles();
+    }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive 1:1 mobile sidebar swipe gesture controller (home-screen style with direct finger tracking)
+  // Interactive 1:1 mobile push-drawer controller (panel & halaman utama tergeser bersamaan layaknya ChatGPT/Claude/Gemini)
   useEffect(() => {
     if (!user) return;
 
     let touchStartX = 0;
     let touchStartY = 0;
-    let touchStartTime = 0;
+    let dragStartClientX = 0;
+    let dragStartOffset = 0;
+    let lastSampleX = 0;
+    let lastSampleTime = 0;
+    let prevSampleX = 0;
+    let prevSampleTime = 0;
     let isTracking = false;
     let isDragging = false;
     let animFrameId: number | null = null;
-    let resetTimerId: NodeJS.Timeout | null = null;
+    let resetTimerId: ReturnType<typeof setTimeout> | null = null;
 
     const getDrawerWidth = () => {
       if (typeof window === "undefined") return 300;
       return Math.min(window.innerWidth * 0.84, 320);
     };
 
+    const applyDragPositions = (currentPos: number, drawerWidth: number) => {
+      const clamped = Math.max(0, Math.min(currentPos, drawerWidth));
+      const progress = drawerWidth > 0 ? clamped / drawerWidth : 0;
+      const sidebar = sidebarRef.current;
+      const main = mainRef.current;
+      const backdrop = backdropRef.current;
+
+      if (sidebar) {
+        sidebar.style.transition = "none";
+        sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
+        sidebar.style.opacity = "1";
+        sidebar.style.pointerEvents = progress > 0.05 ? "auto" : "none";
+        sidebar.style.visibility = "visible";
+      }
+
+      if (main) {
+        main.style.transition = "none";
+        main.style.transform = `translate3d(${clamped}px, 0, 0)`;
+      }
+
+      if (backdrop) {
+        backdrop.style.transition = "none";
+        backdrop.style.opacity = String(progress);
+        backdrop.style.pointerEvents = progress > 0.02 ? "auto" : "none";
+        backdrop.style.visibility = progress > 0 ? "visible" : "hidden";
+      }
+    };
+
     const handleTouchStart = (e: TouchEvent) => {
       if (typeof window === "undefined" || window.innerWidth >= 768) return;
-      // Jangan aktifkan slide panel jika berada di tampilan Admin Panel, Admin videographer.mov, Pengaturan dibuka, atau multi-touch
       if (activeView === "admin" || activeView === "videographer_admin" || settingsOpen || e.touches.length > 1) {
         isTracking = false;
         return;
       }
 
-      // Jangan intercept swipe jika menyentuh input/textarea/editable/area bebas-swipe (mis. Pengaturan Customize Tab)
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable='true'], [data-no-sidebar-swipe]")) {
         isTracking = false;
         return;
       }
 
-      // Batalkan jika ada teks yang sedang diblok aktif
       const selection = window.getSelection();
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
@@ -2420,19 +2459,22 @@ export default function Home() {
         clearTimeout(resetTimerId);
         resetTimerId = null;
       }
+      isSnapAnimatingRef.current = false;
 
       const touch = e.touches[0];
+      const now = performance.now();
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
-      touchStartTime = Date.now();
+      lastSampleX = touch.clientX;
+      lastSampleTime = now;
+      prevSampleX = touch.clientX;
+      prevSampleTime = now;
 
-      // Full screen swipe: bisa mulai dari mana saja di layar
       isTracking = true;
       isDragging = false;
     };
 
     const handleSelectionChange = () => {
-      // Jika terjadi seleksi teks saat sentuhan aktif, batalkan slide panel seketika
       const selection = window.getSelection();
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
@@ -2448,7 +2490,6 @@ export default function Home() {
     const handleTouchMove = (e: TouchEvent) => {
       if (!isTracking || typeof window === "undefined" || window.innerWidth >= 768) return;
 
-      // Jangan gerakkan panel jika ada teks yang sedang diseleksi/diblok
       const selection = window.getSelection();
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
@@ -2464,26 +2505,29 @@ export default function Home() {
       const touch = e.touches[0];
       const deltaX = touch.clientX - touchStartX;
       const deltaY = Math.abs(touch.clientY - touchStartY);
+      const drawerWidth = getDrawerWidth();
 
       if (!isDragging) {
-        // Tunggu hingga ada gerakan minimal (8px) agar arahnya jelas
         const dist = Math.hypot(deltaX, deltaY);
         if (dist < 8) return;
 
-        // Jika pergerakan vertikal lebih dominan (scroll chat), batalkan tracking drawer
-        if (deltaY > Math.abs(deltaX) * 1.3) {
+        if (deltaY > Math.abs(deltaX) * 1.25) {
           isTracking = false;
           return;
         }
 
-        // Aktifkan dragging jika geser horizontal
         if (!sidebarOpen && deltaX > 8) {
           isDragging = true;
+          dragStartClientX = touch.clientX;
+          dragStartOffset = 0;
         } else if (sidebarOpen && deltaX < -8) {
           isDragging = true;
+          dragStartClientX = touch.clientX;
+          dragStartOffset = drawerWidth;
         } else if (!sidebarOpen && deltaX < -15) {
-          // Geser ke kiri saat panel tertutup -> batalkan
           isTracking = false;
+          return;
+        } else {
           return;
         }
       }
@@ -2491,38 +2535,22 @@ export default function Home() {
       if (isDragging) {
         if (e.cancelable) e.preventDefault();
 
-        const drawerWidth = getDrawerWidth();
-        let currentPos = 0;
-
-        if (!sidebarOpen) {
-          // Dragging ke kanan untuk membuka (dengan sedikit boost 1.15x agar responsif dari seluruh layar)
-          currentPos = Math.max(0, Math.min(deltaX * 1.15, drawerWidth));
-        } else {
-          // Dragging ke kiri untuk menutup
-          currentPos = Math.max(0, Math.min(drawerWidth + deltaX, drawerWidth));
+        const now = performance.now();
+        if (now - lastSampleTime > 20) {
+          prevSampleX = lastSampleX;
+          prevSampleTime = lastSampleTime;
+          lastSampleX = touch.clientX;
+          lastSampleTime = now;
         }
 
-        const progress = Math.max(0, Math.min(1, currentPos / drawerWidth));
+        const currentPos = Math.max(
+          0,
+          Math.min(dragStartOffset + (touch.clientX - dragStartClientX), drawerWidth)
+        );
 
         if (animFrameId) cancelAnimationFrame(animFrameId);
         animFrameId = requestAnimationFrame(() => {
-          const sidebar = sidebarRef.current;
-          const backdrop = backdropRef.current;
-
-          if (sidebar) {
-            sidebar.style.transition = "none";
-            sidebar.style.transform = `translateX(${currentPos - drawerWidth}px)`;
-            sidebar.style.opacity = "1";
-            sidebar.style.pointerEvents = "auto";
-            sidebar.style.visibility = "visible";
-          }
-
-          if (backdrop) {
-            backdrop.style.transition = "none";
-            backdrop.style.opacity = String(progress);
-            backdrop.style.pointerEvents = progress > 0 ? "auto" : "none";
-            backdrop.style.visibility = progress > 0 ? "visible" : "hidden";
-          }
+          applyDragPositions(currentPos, drawerWidth);
         });
       }
     };
@@ -2533,8 +2561,11 @@ export default function Home() {
 
       if (!isDragging) return;
       isDragging = false;
+      justDraggedRef.current = true;
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 80);
 
-      // Jika ada teks terseleksi saat dilepas, jangan buka panel
       const selection = window.getSelection();
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
@@ -2544,64 +2575,66 @@ export default function Home() {
       }
 
       const touch = e.changedTouches[0];
-      const deltaX = touch.clientX - touchStartX;
-      const duration = Math.max(1, Date.now() - touchStartTime);
-      const velocityX = deltaX / duration; // px per ms
+      const now = performance.now();
       const drawerWidth = getDrawerWidth();
+      const currentPos = Math.max(
+        0,
+        Math.min(dragStartOffset + (touch.clientX - dragStartClientX), drawerWidth)
+      );
+      const progress = drawerWidth > 0 ? currentPos / drawerWidth : 0;
 
-      let currentPos = 0;
-      if (!sidebarOpen) {
-        currentPos = Math.max(0, Math.min(deltaX * 1.15, drawerWidth));
-      } else {
-        currentPos = Math.max(0, Math.min(drawerWidth + deltaX, drawerWidth));
-      }
-      const progress = currentPos / drawerWidth;
+      // Hitung kecepatan sesaat (~80ms terakhir) agar menahan jari di tengah lalu melepas tetap akurat
+      const dt = Math.max(12, now - prevSampleTime);
+      const instantVelocityX = (touch.clientX - prevSampleX) / dt; // px/ms
 
       let shouldOpen = sidebarOpen;
-      if (!sidebarOpen) {
-        // Terbuka jika ditarik melewati 28% atau flicked ke kanan (velocity > 0.2) atau jarak > 70px
-        if (progress > 0.28 || velocityX > 0.2 || deltaX > 70) {
-          shouldOpen = true;
-        } else {
-          shouldOpen = false;
-        }
+      if (Math.abs(instantVelocityX) > 0.28) {
+        shouldOpen = instantVelocityX > 0;
       } else {
-        // Tertutup jika digeser ke kiri melewati 72% atau flicked ke kiri (velocity < -0.2) atau jarak < -60px
-        if (progress < 0.72 || velocityX < -0.2 || deltaX < -60) {
-          shouldOpen = false;
-        } else {
-          shouldOpen = true;
-        }
+        shouldOpen = progress >= 0.45;
       }
 
       if (animFrameId) cancelAnimationFrame(animFrameId);
 
       const sidebar = sidebarRef.current;
+      const main = mainRef.current;
       const backdrop = backdropRef.current;
+      const animDuration = 280; // ms
+      const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-      const animDuration = 220; // ms
+      isSnapAnimatingRef.current = true;
+
       if (sidebar) {
-        sidebar.style.transition = `transform ${animDuration}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${animDuration}ms ease`;
-        sidebar.style.transform = shouldOpen ? "translateX(0px)" : "translateX(-100%)";
-        sidebar.style.opacity = shouldOpen ? "1" : "0";
+        sidebar.style.transition = `transform ${animDuration}ms ${easing}`;
+        sidebar.style.transform = shouldOpen
+          ? "translate3d(0px, 0, 0)"
+          : `translate3d(-${drawerWidth}px, 0, 0)`;
+        sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
+      }
+
+      if (main) {
+        main.style.transition = `transform ${animDuration}ms ${easing}`;
+        main.style.transform = shouldOpen
+          ? `translate3d(${drawerWidth}px, 0, 0)`
+          : "translate3d(0px, 0, 0)";
       }
 
       if (backdrop) {
         backdrop.style.transition = `opacity ${animDuration}ms ease`;
         backdrop.style.opacity = shouldOpen ? "1" : "0";
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
-        backdrop.style.visibility = shouldOpen ? "visible" : "";
+        backdrop.style.visibility = "visible";
       }
 
       setSidebarOpen(shouldOpen);
 
-      // Bersihkan inline styles setelah animasi snap selesai
       if (resetTimerId) clearTimeout(resetTimerId);
       resetTimerId = setTimeout(() => {
+        isSnapAnimatingRef.current = false;
         clearDragStyles();
-      }, animDuration + 20);
+      }, animDuration + 30);
     };
 
     document.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -6067,42 +6100,21 @@ export default function Home() {
           <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
-      {/* ─── MOBILE BACKDROP OVERLAY (Tanpa blur agar top header selalu jernih) ── */}
-      <div
-        ref={backdropRef}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearDragStyles();
-          setSidebarOpen(false);
-        }}
-        onTouchEnd={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearDragStyles();
-          setSidebarOpen(false);
-        }}
-        className={`fixed inset-0 z-40 bg-black/60 md:hidden cursor-pointer transition-opacity duration-300 ${
-          sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
-        }`}
-        aria-hidden="true"
-      />
-
-      {/* ─── SIDEBAR (Slide Morphing Smooth Drawer, solid surface tanpa blur bleed) ─── */}
+      {/* ─── SIDEBAR (Push-Drawer 1:1: menggeser halaman utama layaknya ChatGPT/Claude/Gemini) ─── */}
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[84vw] max-w-[320px] flex-col border-r ${
           isDark
             ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden transition-[transform,opacity] md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
+        } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform md:static ${
           sidebarOpen
-            ? "visible translate-x-0 opacity-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
-            : "max-md:invisible -translate-x-full opacity-0 pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "translate-x-0 pointer-events-auto md:opacity-100 md:w-72 lg:w-80"
+            : "-translate-x-full pointer-events-none md:translate-x-0 md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
-        <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-[18rem] lg:min-w-[20rem]">
+        <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem]">
           {/* Brand & Logo Header */}
           <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-4 md:py-4">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -6701,9 +6713,27 @@ export default function Home() {
 
       {/* ─── MAIN WORKSPACE ───────────────────────────────────────────────── */}
       <main
+        ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none"
+        className={`relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
+          sidebarOpen ? "max-md:translate-x-[min(84vw,320px)]" : "max-md:translate-x-0"
+        }`}
       >
+        {/* Mobile Tap-to-Close Overlay (ikut tergeser bersama main agar panel samping selalu jernih & tidak tertimpa) */}
+        <div
+          ref={backdropRef}
+          onClick={(e) => {
+            if (justDraggedRef.current) return;
+            e.preventDefault();
+            e.stopPropagation();
+            clearDragStyles();
+            setSidebarOpen(false);
+          }}
+          className={`absolute inset-0 z-40 bg-black/35 md:hidden cursor-pointer transition-opacity duration-300 ${
+            sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
+          }`}
+          aria-hidden="true"
+        />
         {/* CodeWorkspace dijaga tetap ter-mount di latar belakang setelah kunjungan pertama agar proses generate PRD / Estafet tidak ter-cancel saat berpindah tab */}
         {activeView === "code" || visitedViewsRef.current.code ? (
           <div className={`relative h-full w-full ${activeView === "code" ? "flex flex-col flex-1 animate-tab-switch" : "hidden"}`}>
