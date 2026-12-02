@@ -4059,8 +4059,8 @@ export default function Home() {
             }
 
             if (
-              (segHasSpeech && segLastSpeechAt > 0 && now - segLastSpeechAt >= 500) ||
-              (segHasSpeech && segElapsed >= 5500)
+              (segHasSpeech && segLastSpeechAt > 0 && now - segLastSpeechAt >= 1100) ||
+              (segHasSpeech && segElapsed >= 12000)
             ) {
               segRotating = true;
               try {
@@ -4078,12 +4078,12 @@ export default function Home() {
           }
         }
 
-        // Bila Analyser tidak tersedia, flush per kalimat ~3 detik hingga user klik Stop
+        // Bila Analyser tidak tersedia, flush per segmen ~8 detik hingga user klik Stop
         if (now - sessionLastSpeechAt >= 60000) {
           stopDictation(false);
           return;
         }
-        if (segElapsed >= 3000) {
+        if (segElapsed >= 8000) {
           segRotating = true;
           try {
             rec.stop();
@@ -4270,9 +4270,13 @@ export default function Home() {
 
     const SpeechRecognitionCtor =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const isMobileDevice = /iPhone|iPad|iPod|Android|Mobile/i.test(
+      navigator.userAgent || ""
+    );
 
-    // Jika browser tidak mendukung Web Speech API (mis. Chrome iOS / Firefox), langsung gunakan MediaRecorder + Edge STT
-    if (!SpeechRecognitionCtor) {
+    // Di HP/mobile, Web Speech API sering gagal memicu onresult/tidak stabil, jadi langsung gunakan MediaRecorder + Edge STT.
+    // Di desktop, pakai Web Speech API real-time (dengan fallback otomatis ke MediaRecorder jika tidak didukung/diblokir).
+    if (isMobileDevice || !SpeechRecognitionCtor) {
       void startFallbackMediaRecorder();
       return;
     }
