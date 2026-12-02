@@ -2213,6 +2213,8 @@ export default function Home() {
   const cornerLineRef = useRef<HTMLDivElement | null>(null);
   const seamBridgeRef = useRef<HTMLDivElement | null>(null);
   const drawerAnimsRef = useRef<Animation[]>([]);
+  const hasActiveDragStylesRef = useRef<boolean>(false);
+  const clearTransitionRafRef = useRef<number>(0);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2396,15 +2398,39 @@ export default function Home() {
   }, []);
 
   const clearDragStyles = useCallback(() => {
-    cancelDrawerAnimations();
+    if (clearTransitionRafRef.current) {
+      cancelAnimationFrame(clearTransitionRafRef.current);
+      clearTransitionRafRef.current = 0;
+    }
+    const hadInline = hasActiveDragStylesRef.current || drawerAnimsRef.current.length > 0;
+    hasActiveDragStylesRef.current = false;
+
     if (typeof document !== "undefined") {
       document.documentElement.removeAttribute("data-drawer-dragging");
     }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
     }
+
+    if (!hadInline) return;
+
+    const animEls = [
+      sidebarRef.current,
+      mainRef.current,
+      backdropRef.current,
+      topCornerMaskRef.current,
+      bottomCornerMaskRef.current,
+      cornerLineRef.current,
+      seamBridgeRef.current,
+    ];
+    // Langkah 1: Pastikan CSS transition mati selama melepas WAAPI + inline styles agar tidak memicu double-slide
+    animEls.forEach((el) => {
+      if (el) el.style.transition = "none";
+    });
+
+    // Langkah 2: Batalkan WAAPI setelah target akhir sudah cocok dengan class CSS, lalu bersihkan inline styles
+    cancelDrawerAnimations();
     if (sidebarRef.current) {
-      sidebarRef.current.style.transition = "";
       sidebarRef.current.style.translate = "";
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
@@ -2412,12 +2438,10 @@ export default function Home() {
       sidebarRef.current.style.visibility = "";
     }
     if (mainRef.current) {
-      mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
     }
     if (backdropRef.current) {
-      backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
       backdropRef.current.style.visibility = "";
@@ -2427,14 +2451,22 @@ export default function Home() {
     }
     [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
       if (!el) return;
-      el.style.transition = "";
       el.style.transform = "";
     });
     [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
       if (!el) return;
-      el.style.transition = "";
       el.style.opacity = "";
     });
+
+    // Langkah 3: Pulihkan transition CSS di frame berikutnya sesudah DOM sudah diam di posisi final
+    if (typeof window !== "undefined") {
+      clearTransitionRafRef.current = window.requestAnimationFrame(() => {
+        clearTransitionRafRef.current = 0;
+        animEls.forEach((el) => {
+          if (el) el.style.transition = "";
+        });
+      });
+    }
   }, [cancelDrawerAnimations]);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
@@ -2489,6 +2521,11 @@ export default function Home() {
         clearTimeout(snapResetTimerRef.current);
         snapResetTimerRef.current = null;
       }
+      if (clearTransitionRafRef.current) {
+        cancelAnimationFrame(clearTransitionRafRef.current);
+        clearTransitionRafRef.current = 0;
+      }
+      hasActiveDragStylesRef.current = true;
       cancelDrawerAnimations();
       document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
@@ -2598,7 +2635,16 @@ export default function Home() {
       document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
 
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
+      }
+      if (clearTransitionRafRef.current) {
+        cancelAnimationFrame(clearTransitionRafRef.current);
+        clearTransitionRafRef.current = 0;
+      }
       cancelDrawerAnimations();
+      hasActiveDragStylesRef.current = true;
       isSnapAnimatingRef.current = true;
       sidebarOpenRef.current = shouldOpen;
 
@@ -2613,8 +2659,10 @@ export default function Home() {
       const main = mainRef.current;
       const backdrop = backdropRef.current;
 
+      // Selalu set nilai inline akhir terlebih dahulu agar saat WAAPI di-cancel tidak pernah jatuh ke posisi lama
       if (sidebar) {
         sidebar.style.transition = "none";
+        sidebar.style.transform = `translate3d(${toPos - drawerWidth}px, 0, 0)`;
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
@@ -2628,13 +2676,12 @@ export default function Home() {
               opts
             )
           );
-        } else {
-          sidebar.style.transform = `translate3d(${toPos - drawerWidth}px, 0, 0)`;
         }
       }
 
       if (main) {
         main.style.transition = "none";
+        main.style.transform = `translate3d(${toPos}px, 0, 0)`;
         if (typeof main.animate === "function") {
           anims.push(
             main.animate(
@@ -2645,19 +2692,16 @@ export default function Home() {
               opts
             )
           );
-        } else {
-          main.style.transform = `translate3d(${toPos}px, 0, 0)`;
         }
       }
 
       if (backdrop) {
         backdrop.style.transition = "none";
+        backdrop.style.opacity = String(toProgress);
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
         if (typeof backdrop.animate === "function") {
           anims.push(backdrop.animate([{ opacity: fromProgress }, { opacity: toProgress }], opts));
-        } else {
-          backdrop.style.opacity = String(toProgress);
         }
       }
 
@@ -2668,6 +2712,7 @@ export default function Home() {
       [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
         if (!el) return;
         el.style.transition = "none";
+        el.style.transform = `scale(${toProgress})`;
         if (typeof el.animate === "function") {
           anims.push(
             el.animate(
@@ -2675,24 +2720,20 @@ export default function Home() {
               opts
             )
           );
-        } else {
-          el.style.transform = `scale(${toProgress})`;
         }
       });
 
       [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
         if (!el) return;
         el.style.transition = "none";
+        el.style.opacity = String(toProgress);
         if (typeof el.animate === "function") {
           anims.push(el.animate([{ opacity: fromProgress }, { opacity: toProgress }], opts));
-        } else {
-          el.style.opacity = String(toProgress);
         }
       });
 
       drawerAnimsRef.current = anims;
 
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
       snapResetTimerRef.current = setTimeout(() => {
         snapResetTimerRef.current = null;
         isSnapAnimatingRef.current = false;
@@ -2864,9 +2905,9 @@ export default function Home() {
         const totalDy = Math.abs(touch.clientY - touchStartY);
         const totalDt = Math.max(10, now - touchStartTime);
         const isCurrentlyOpen = sidebarOpenRef.current;
-        if (totalDt < 220 && Math.abs(totalDx) > 26 && Math.abs(totalDx) > totalDy * 1.35) {
-          const flickToOpen = !isCurrentlyOpen && totalDx > 26;
-          const flickToClose = isCurrentlyOpen && totalDx < -26;
+        if (totalDt < 220 && Math.abs(totalDx) > 38 && Math.abs(totalDx) > totalDy * 1.65) {
+          const flickToOpen = !isCurrentlyOpen && totalDx > 38;
+          const flickToClose = isCurrentlyOpen && totalDx < -38;
           if (flickToOpen || flickToClose) {
             justDraggedRef.current = true;
             setTimeout(() => {
