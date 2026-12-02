@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -13,6 +13,17 @@ function normalizeMimeType(raw?: string | null): string {
   return base;
 }
 
+function arrayBufferToBase64(ab: ArrayBuffer): string {
+  const bytes = new Uint8Array(ab);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    parts.push(String.fromCharCode(...sub));
+  }
+  return btoa(parts.join(""));
+}
+
 function cleanTranscript(raw: string): string {
   const cleaned = raw
     .replace(/\[(?:silence|silent|hening|no[_\s-]?speech|inaudible|music|musik|noise|blank[_\s-]?audio)[^\]]*\]/gi, "")
@@ -23,15 +34,13 @@ function cleanTranscript(raw: string): string {
     .trim();
 
   if (!cleaned) return "";
-  // Filter artifact noise from silent clips (e.g. "00", "...", "-")
   if (/^[\s.,!?;:\-_0]+$/.test(cleaned)) return "";
   return cleaned;
 }
 
-async function readAudioInput(req: NextRequest): Promise<{ buffer: Buffer; mimeType: string } | null> {
+async function readAudioInput(req: NextRequest): Promise<{ arrayBuffer: ArrayBuffer; mimeType: string } | null> {
   const contentType = (req.headers.get("content-type") || "").toLowerCase();
 
-  // Fast path: raw binary audio body (zero multipart parsing overhead)
   if (
     contentType.startsWith("audio/") ||
     contentType.startsWith("video/") ||
@@ -40,12 +49,11 @@ async function readAudioInput(req: NextRequest): Promise<{ buffer: Buffer; mimeT
     const ab = await req.arrayBuffer();
     const mimeHeader = req.headers.get("x-audio-mime") || contentType;
     return {
-      buffer: Buffer.from(ab),
+      arrayBuffer: ab,
       mimeType: normalizeMimeType(mimeHeader),
     };
   }
 
-  // Standard FormData path
   const formData = await req.formData();
   const audioFile = formData.get("audio");
   if (!audioFile || !(audioFile instanceof Blob)) {
@@ -53,7 +61,7 @@ async function readAudioInput(req: NextRequest): Promise<{ buffer: Buffer; mimeT
   }
   const ab = await audioFile.arrayBuffer();
   return {
-    buffer: Buffer.from(ab),
+    arrayBuffer: ab,
     mimeType: normalizeMimeType(
       (formData.get("mimeType") as string | null) || audioFile.type
     ),
@@ -70,21 +78,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { buffer, mimeType } = parsed;
-    if (buffer.length < 100) {
+    const { arrayBuffer, mimeType } = parsed;
+    if (arrayBuffer.byteLength < 100) {
       return NextResponse.json({ text: "" });
     }
-    if (buffer.length > MAX_AUDIO_BYTES) {
+    if (arrayBuffer.byteLength > MAX_AUDIO_BYTES) {
       return NextResponse.json(
         { error: "Rekaman suara terlalu panjang (maksimal 15 MB)." },
         { status: 413 }
       );
     }
 
-    const base64Audio = buffer.toString("base64");
+    const base64Audio = arrayBufferToBase64(arrayBuffer);
     const errors: string[] = [];
 
-    // 1. Primary Engine: Gemini 3.5 Flash Lite (minimal thinking -> ~2.5x faster than Whisper)
+    // 1. Primary Engine: Gemini 3.5 Flash Lite (minimal thinking -> low latency on Edge)
     const geminiKey = (
       process.env.GEMINI_VOICE_API_KEY ||
       process.env.GEMINI_API_KEY ||
@@ -93,9 +101,9 @@ export async function POST(req: NextRequest) {
 
     if (geminiKey) {
       const prompt =
-        "Transkripkan persis ucapan manusia pada audio ini ke dalam teks (utamakan Bahasa Indonesia/Inggris sesuai ucapan, dengan ejaan alami). " +
+        "Transkripkan ucapan manusia pada audio ini ke dalam teks Bahasa Indonesia (atau Inggris bila diucapkan dalam bahasa Inggris) dengan persis dan alami. " +
         "Balas HANYA teks transkrip murni tanpa tanda kutip dan tanpa komentar. " +
-        "Jika tidak ada ucapan manusia yang jelas (hanya hening/noise), balas persis: [SILENCE]";
+        "Jika audio hanya hening atau noise tanpa ucapan manusia yang jelas, balas persis: [SILENCE]";
 
       for (const modelName of ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"]) {
         try {
@@ -120,7 +128,7 @@ export async function POST(req: NextRequest) {
                   thinkingConfig: { thinkingLevel: "minimal" },
                 },
               }),
-              signal: AbortSignal.timeout(6500),
+              signal: AbortSignal.timeout(7000),
             }
           );
 
@@ -166,7 +174,7 @@ export async function POST(req: NextRequest) {
               language: "id",
               vad_filter: true,
             }),
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(8500),
           }
         );
 
