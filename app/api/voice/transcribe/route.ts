@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const runtime = "nodejs";
+
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB
 
 function normalizeMimeType(raw?: string | null): string {
@@ -12,46 +14,135 @@ function normalizeMimeType(raw?: string | null): string {
 }
 
 function cleanTranscript(raw: string): string {
-  return raw
+  const cleaned = raw
+    .replace(/\[(?:silence|silent|hening|no[_\s-]?speech|inaudible|music|musik|noise|blank[_\s-]?audio)[^\]]*\]/gi, "")
+    .replace(/\((?:silence|silent|hening|no[_\s-]?speech|inaudible|music|musik|noise)[^)]*\)/gi, "")
     .replace(/^["'`]+|["'`]+$/g, "")
     .replace(/^\s*(transkrip|transcript)\s*:\s*/i, "")
     .replace(/\s+/g, " ")
     .trim();
+
+  if (!cleaned) return "";
+  // Filter artifact noise from silent clips (e.g. "00", "...", "-")
+  if (/^[\s.,!?;:\-_0]+$/.test(cleaned)) return "";
+  return cleaned;
+}
+
+async function readAudioInput(req: NextRequest): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  const contentType = (req.headers.get("content-type") || "").toLowerCase();
+
+  // Fast path: raw binary audio body (zero multipart parsing overhead)
+  if (
+    contentType.startsWith("audio/") ||
+    contentType.startsWith("video/") ||
+    contentType.startsWith("application/octet-stream")
+  ) {
+    const ab = await req.arrayBuffer();
+    const mimeHeader = req.headers.get("x-audio-mime") || contentType;
+    return {
+      buffer: Buffer.from(ab),
+      mimeType: normalizeMimeType(mimeHeader),
+    };
+  }
+
+  // Standard FormData path
+  const formData = await req.formData();
+  const audioFile = formData.get("audio");
+  if (!audioFile || !(audioFile instanceof Blob)) {
+    return null;
+  }
+  const ab = await audioFile.arrayBuffer();
+  return {
+    buffer: Buffer.from(ab),
+    mimeType: normalizeMimeType(
+      (formData.get("mimeType") as string | null) || audioFile.type
+    ),
+  };
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const formData = await req.formData();
-    const audioFile = formData.get("audio");
-
-    if (!audioFile || !(audioFile instanceof Blob)) {
+    const parsed = await readAudioInput(req);
+    if (!parsed) {
       return NextResponse.json(
         { error: "File audio tidak ditemukan." },
         { status: 400 }
       );
     }
 
-    if (audioFile.size < 100) {
+    const { buffer, mimeType } = parsed;
+    if (buffer.length < 100) {
       return NextResponse.json({ text: "" });
     }
-
-    if (audioFile.size > MAX_AUDIO_BYTES) {
+    if (buffer.length > MAX_AUDIO_BYTES) {
       return NextResponse.json(
         { error: "Rekaman suara terlalu panjang (maksimal 15 MB)." },
         { status: 413 }
       );
     }
 
-    const arrayBuffer = await audioFile.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
     const base64Audio = buffer.toString("base64");
-    const mimeType = normalizeMimeType(
-      (formData.get("mimeType") as string | null) || audioFile.type
-    );
-
     const errors: string[] = [];
 
-    // 1. Primary Engine: Cloudflare Workers AI Whisper Large v3 Turbo (with VAD filter)
+    // 1. Primary Engine: Gemini 3.5 Flash Lite (minimal thinking -> ~2.5x faster than Whisper)
+    const geminiKey = (
+      process.env.GEMINI_VOICE_API_KEY ||
+      process.env.GEMINI_API_KEY ||
+      ""
+    ).trim();
+
+    if (geminiKey) {
+      const prompt =
+        "Transkripkan persis ucapan manusia pada audio ini ke dalam teks (utamakan Bahasa Indonesia/Inggris sesuai ucapan, dengan ejaan alami). " +
+        "Balas HANYA teks transkrip murni tanpa tanda kutip dan tanpa komentar. " +
+        "Jika tidak ada ucapan manusia yang jelas (hanya hening/noise), balas persis: [SILENCE]";
+
+      for (const modelName of ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"]) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: "user",
+                    parts: [
+                      { inlineData: { mimeType, data: base64Audio } },
+                      { text: prompt },
+                    ],
+                  },
+                ],
+                generationConfig: {
+                  temperature: 0,
+                  maxOutputTokens: 256,
+                  thinkingConfig: { thinkingLevel: "minimal" },
+                },
+              }),
+              signal: AbortSignal.timeout(6500),
+            }
+          );
+
+          if (res.ok) {
+            const data = await res.json();
+            const rawText =
+              data?.candidates?.[0]?.content?.parts
+                ?.map((p: { text?: string }) => p.text || "")
+                .join(" ") || "";
+            const text = cleanTranscript(rawText);
+            return NextResponse.json({ text, engine: modelName });
+          } else {
+            const errBody = await res.text().catch(() => "");
+            errors.push(`${modelName}:${res.status}:${errBody.slice(0, 120)}`);
+          }
+        } catch (err) {
+          errors.push(`${modelName}:${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }
+
+    // 2. Automatic Failover Engine: Cloudflare Workers AI Whisper Large v3 Turbo (with VAD)
     const cfAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
     const cfToken = (
       process.env.CLOUDFLARE_API_TOKEN ||
@@ -75,6 +166,7 @@ export async function POST(req: NextRequest) {
               language: "id",
               vad_filter: true,
             }),
+            signal: AbortSignal.timeout(8000),
           }
         );
 
@@ -92,94 +184,6 @@ export async function POST(req: NextRequest) {
         }
       } catch (err) {
         errors.push(`cf-whisper-turbo:${err instanceof Error ? err.message : String(err)}`);
-      }
-
-      // 2. Secondary Failover: Cloudflare Workers AI Whisper Base
-      try {
-        const cfBaseRes = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/run/@cf/openai/whisper`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${cfToken}`,
-              "Content-Type": "application/octet-stream",
-            },
-            body: buffer,
-          }
-        );
-
-        if (cfBaseRes.ok) {
-          const data = await cfBaseRes.json();
-          const text = cleanTranscript(data?.result?.text || "");
-          return NextResponse.json({ text, engine: "cf-whisper" });
-        } else {
-          const errBody = await cfBaseRes.text().catch(() => "");
-          errors.push(`cf-whisper:${cfBaseRes.status}:${errBody.slice(0, 120)}`);
-        }
-      } catch (err) {
-        errors.push(`cf-whisper:${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-
-    // 3. Tertiary Failover: Gemini Audio Transcription
-    const geminiKey = (
-      process.env.GEMINI_VOICE_API_KEY ||
-      process.env.GEMINI_API_KEY ||
-      ""
-    ).trim();
-
-    if (geminiKey) {
-      const geminiModels = ["gemini-2.5-flash", "gemini-flash-latest"];
-      const prompt =
-        "Transkripkan ucapan audio ini secara akurat menjadi teks persis seperti yang diucapkan (utamakan bahasa Indonesia atau Inggris sesuai yang diucapkan, dengan kapitalisasi dan tanda baca alami). " +
-        "Balas HANYA teks transkrip murni tanpa penjelasan, tanpa tanda kutip, dan tanpa label pembicara. " +
-        "Jika audio hanya berisi hening atau noise tanpa ucapan manusia yang jelas, balas kosong saja.";
-
-      for (const modelName of geminiModels) {
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [
-                  {
-                    role: "user",
-                    parts: [
-                      {
-                        inlineData: {
-                          mimeType,
-                          data: base64Audio,
-                        },
-                      },
-                      { text: prompt },
-                    ],
-                  },
-                ],
-                generationConfig: {
-                  temperature: 0.1,
-                  maxOutputTokens: 1024,
-                },
-              }),
-            }
-          );
-
-          if (res.ok) {
-            const data = await res.json();
-            const rawText =
-              data?.candidates?.[0]?.content?.parts
-                ?.map((p: { text?: string }) => p.text || "")
-                .join(" ") || "";
-            const text = cleanTranscript(rawText);
-            return NextResponse.json({ text, engine: modelName });
-          } else {
-            const errBody = await res.text().catch(() => "");
-            errors.push(`${modelName}:${res.status}:${errBody.slice(0, 120)}`);
-          }
-        } catch (err) {
-          errors.push(`${modelName}:${err instanceof Error ? err.message : String(err)}`);
-        }
       }
     }
 

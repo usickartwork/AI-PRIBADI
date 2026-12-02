@@ -793,7 +793,9 @@ export default function Home() {
   const dictationRecorderRef = useRef<MediaRecorder | null>(null);
   const dictationAudioCtxRef = useRef<AudioContext | null>(null);
   const dictationVadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const dictationUploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const dictationNextSeqRef = useRef<number>(0);
+  const dictationCommitSeqRef = useRef<number>(0);
+  const dictationResultsMapRef = useRef<Map<number, string>>(new Map());
   const dictationPendingUploadsRef = useRef<number>(0);
   const [isStreaming, setIsStreaming] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
@@ -3686,63 +3688,64 @@ export default function Home() {
     dictationRecorderRef.current = null;
   }, []);
 
+  const flushOrderedTranscripts = useCallback(() => {
+    const pieces: string[] = [];
+    while (dictationResultsMapRef.current.has(dictationCommitSeqRef.current)) {
+      const seq = dictationCommitSeqRef.current;
+      const piece = dictationResultsMapRef.current.get(seq) || "";
+      dictationResultsMapRef.current.delete(seq);
+      dictationCommitSeqRef.current += 1;
+      if (piece) pieces.push(piece);
+    }
+
+    if (pieces.length > 0 && !dictationCancelledRef.current) {
+      const joined = pieces.join(" ");
+      setInput((prev) => {
+        const base = prev.trimEnd();
+        return base ? `${base} ${joined}` : joined;
+      });
+      requestAnimationFrame(() => {
+        autoResize();
+      });
+    }
+  }, []);
+
   const enqueueSegmentTranscription = useCallback(
     (audioBlob: Blob, recordedMime: string) => {
+      const seq = dictationNextSeqRef.current++;
       dictationPendingUploadsRef.current += 1;
       setIsTranscribing(true);
 
-      dictationUploadQueueRef.current = dictationUploadQueueRef.current
-        .then(async () => {
-          try {
-            const ext = recordedMime.includes("mp4")
-              ? "m4a"
-              : recordedMime.includes("ogg")
-              ? "ogg"
-              : "webm";
-            const formData = new FormData();
-            formData.append("audio", audioBlob, `speech.${ext}`);
-            formData.append("mimeType", recordedMime);
-
-            const res = await fetch("/api/voice/transcribe", {
-              method: "POST",
-              body: formData,
-            });
-            const data = await res.json().catch(() => ({}));
-
-            if (!res.ok) {
-              if (!dictationCancelledRef.current) {
-                setError(data?.error || "Gagal mengubah suara menjadi teks.");
-              }
-              return;
-            }
-
-            if (dictationCancelledRef.current) return;
-
-            const transcript = typeof data?.text === "string" ? data.text.trim() : "";
-            if (!transcript) return;
-
-            setInput((prev) => {
-              const base = prev.trimEnd();
-              return base ? `${base} ${transcript}` : transcript;
-            });
-            requestAnimationFrame(() => {
-              autoResize();
-            });
-          } catch {
+      // Kirim paralel langsung (raw binary) tanpa antre menunggu chunk sebelumnya selesai, lalu commit urut berdasarkan seq
+      const cleanMime = (recordedMime || "audio/webm").split(";")[0].trim() || "audio/webm";
+      void fetch("/api/voice/transcribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": cleanMime,
+          "X-Audio-Mime": cleanMime,
+        },
+        body: audioBlob,
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
             if (!dictationCancelledRef.current) {
-              setError("Koneksi bermasalah saat mengubah suara menjadi teks.");
+              setError(data?.error || "Gagal mengubah suara menjadi teks.");
             }
-          } finally {
-            dictationPendingUploadsRef.current = Math.max(
-              0,
-              dictationPendingUploadsRef.current - 1
-            );
-            if (dictationPendingUploadsRef.current === 0) {
-              setIsTranscribing(false);
-            }
+            dictationResultsMapRef.current.set(seq, "");
+            return;
           }
+          const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+          dictationResultsMapRef.current.set(seq, dictationCancelledRef.current ? "" : transcript);
         })
         .catch(() => {
+          if (!dictationCancelledRef.current) {
+            setError("Koneksi bermasalah saat mengubah suara menjadi teks.");
+          }
+          dictationResultsMapRef.current.set(seq, "");
+        })
+        .finally(() => {
+          flushOrderedTranscripts();
           dictationPendingUploadsRef.current = Math.max(
             0,
             dictationPendingUploadsRef.current - 1
@@ -3752,7 +3755,7 @@ export default function Home() {
           }
         });
     },
-    []
+    [flushOrderedTranscripts]
   );
 
   const stopDictation = useCallback(
@@ -3760,6 +3763,11 @@ export default function Home() {
       dictationActiveRef.current = false;
       dictationCancelledRef.current = cancel;
       setIsDictating(false);
+
+      if (cancel) {
+        dictationResultsMapRef.current.clear();
+        dictationCommitSeqRef.current = dictationNextSeqRef.current;
+      }
 
       if (dictationVadTimerRef.current) {
         clearInterval(dictationVadTimerRef.current);
@@ -3774,7 +3782,7 @@ export default function Home() {
             if (!dictationActiveRef.current && dictationStreamRef.current) {
               releaseDictationHardware();
             }
-          }, 400);
+          }, 350);
           return;
         } catch {}
       }
@@ -3807,6 +3815,8 @@ export default function Home() {
 
     dictationStartingRef.current = true;
     dictationCancelledRef.current = false;
+    dictationResultsMapRef.current.clear();
+    dictationCommitSeqRef.current = dictationNextSeqRef.current;
     setError(null);
 
     // Buat & aktifkan AudioContext sinkron di dalam event klik (penting untuk iOS Safari)
@@ -3833,6 +3843,7 @@ export default function Home() {
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
+            channelCount: 1,
           },
         });
       } catch {
@@ -3858,7 +3869,7 @@ export default function Home() {
       dictationActiveRef.current = true;
       setIsDictating(true);
 
-      // Siapkan Voice Activity Detection (VAD) real-time agar setiap jeda bicara langsung masuk ke chat box
+      // Siapkan Voice Activity Detection (VAD) real-time agar jeda singkat langsung dikirim cepat
       let analyser: AnalyserNode | null = null;
       let vadBuffer: Uint8Array<ArrayBuffer> | null = null;
       if (audioCtx) {
@@ -3916,11 +3927,17 @@ export default function Home() {
 
         let recorder: MediaRecorder;
         try {
-          recorder = chosenMime
-            ? new MediaRecorder(stream, { mimeType: chosenMime })
-            : new MediaRecorder(stream);
+          const recOpts: MediaRecorderOptions = { audioBitsPerSecond: 16000 };
+          if (chosenMime) recOpts.mimeType = chosenMime;
+          recorder = new MediaRecorder(stream, recOpts);
         } catch {
-          recorder = new MediaRecorder(stream);
+          try {
+            recorder = chosenMime
+              ? new MediaRecorder(stream, { mimeType: chosenMime })
+              : new MediaRecorder(stream);
+          } catch {
+            recorder = new MediaRecorder(stream);
+          }
         }
 
         dictationRecorderRef.current = recorder;
@@ -3946,8 +3963,8 @@ export default function Home() {
           if (segChunks.length > 0 && !dictationCancelledRef.current) {
             const audioBlob = new Blob(segChunks, { type: recordedMime });
             const shouldUpload =
-              audioBlob.size >= 400 &&
-              (hadSpeech || !vadEverHeardSignal || !analyser || (!isStillActive && elapsed >= 350));
+              audioBlob.size >= 250 &&
+              (hadSpeech || !vadEverHeardSignal || !analyser || (!isStillActive && elapsed >= 250));
             if (shouldUpload) {
               enqueueSegmentTranscription(audioBlob, recordedMime);
             }
@@ -3961,7 +3978,7 @@ export default function Home() {
         };
 
         try {
-          recorder.start(250);
+          recorder.start(100);
         } catch {
           recorder.start();
         }
@@ -3969,7 +3986,7 @@ export default function Home() {
 
       startSegment();
 
-      // Pantau jeda bicara setiap 100ms agar kalimat langsung ditranskrip ke chat box tanpa perlu klik berhenti dulu
+      // Pantau jeda bicara setiap 60ms: respons cepat (420ms jeda atau 2.2 detik bicara terus)
       dictationVadTimerRef.current = setInterval(() => {
         if (!dictationActiveRef.current) return;
         const rec = dictationRecorderRef.current;
@@ -3991,7 +4008,7 @@ export default function Home() {
           }
 
           if (vadEverHeardSignal) {
-            const threshold = Math.max(0.014, noiseFloor * 2.2);
+            const threshold = Math.max(0.013, noiseFloor * 2.1);
 
             if (rms > threshold) {
               segHasSpeech = true;
@@ -4001,10 +4018,10 @@ export default function Home() {
               noiseFloor = Math.min(0.025, Math.max(0.004, noiseFloor * 0.95 + rms * 0.05));
             }
 
-            // Flush langsung ke chat box setelah jeda bicara 850ms atau bicara terus-menerus 4.5 detik
+            // Flush cepat ke chat box setelah jeda 420ms atau bicara terus-menerus 2.2 detik
             if (
-              (segHasSpeech && segLastSpeechAt > 0 && now - segLastSpeechAt >= 850) ||
-              (segHasSpeech && segElapsed >= 4500)
+              (segHasSpeech && segLastSpeechAt > 0 && now - segLastSpeechAt >= 420) ||
+              (segHasSpeech && segElapsed >= 2200)
             ) {
               segRotating = true;
               try {
@@ -4023,12 +4040,12 @@ export default function Home() {
           }
         }
 
-        // Fallback aman bila AudioContext suspended / tidak memberi sinyal: flush rutin tiap 3.2 detik
+        // Fallback cepat bila AudioContext suspended: flush rutin tiap 1.8 detik
         if (now - sessionLastSpeechAt >= 60000) {
           stopDictation(false);
           return;
         }
-        if (segElapsed >= 3200) {
+        if (segElapsed >= 1800) {
           segRotating = true;
           try {
             rec.stop();
@@ -4036,7 +4053,7 @@ export default function Home() {
             segRotating = false;
           }
         }
-      }, 100);
+      }, 60);
     } catch (err: any) {
       if (audioCtx) {
         try {
