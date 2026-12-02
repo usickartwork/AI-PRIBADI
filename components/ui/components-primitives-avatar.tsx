@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 
 export type AvatarColor =
   | "white"
@@ -33,7 +33,6 @@ export interface AvatarProps {
   className?: string;
   isDark?: boolean;
   lookAround?: boolean;
-  cowboyHat?: boolean;
   sunglasses?: boolean;
 }
 
@@ -283,7 +282,6 @@ export function Avatar({
   className = "",
   isDark = true,
   lookAround = true,
-  cowboyHat = false,
   sunglasses = false,
 }: AvatarProps) {
   const uid = useId();
@@ -460,14 +458,6 @@ export function Avatar({
     };
   }, [lookAround, size]);
 
-  const hatSizes: Record<AvatarSize, string> = {
-    sm: "-top-[16px] w-[30px] h-[18px]",
-    md: "-top-[24px] w-[46px] h-[27px]",
-    lg: "-top-[32px] w-[62px] h-[36px]",
-    xl: "-top-[40px] w-[78px] h-[45px]",
-  };
-  const hatFill = isDark ? "#f4f4f5" : "#18181b";
-
   return (
     <>
       <style>{BLINK_KEYFRAMES}</style>
@@ -475,11 +465,12 @@ export function Avatar({
         ref={avatarRef}
         aria-label="AI Avatar"
         role="img"
+        animate={{ scale: sunglasses ? [1, 0.93, 1.05, 1] : [1, 1.05, 1] }}
         whileTap={{ scaleX: 1.15, scaleY: 1.3 }}
         transition={{
           type: "tween",
-          duration: 0.8,
-          ease: [0.34, 1.56, 0.64, 1],
+          duration: 0.42,
+          ease: [0.22, 1, 0.36, 1],
         }}
         className={[
           "relative inline-flex cursor-pointer items-center justify-center shrink-0 select-none",
@@ -591,64 +582,31 @@ export function Avatar({
           </div>
         </div>
 
-        {sunglasses && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 40 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 z-20 w-[86%] h-auto animate-in fade-in-0 zoom-in-95 duration-200"
-          >
-            {/* Kacamata hitam 2D sedikit diturunkan agar bagian atas mata tetap terlihat mengintip */}
-            {/* Tangkai / frame atas */}
-            <path
-              d="M1 3.2C1 2.4 1.6 1.8 2.4 1.8H16.6C17.4 1.8 18 2.4 18 3.2V3.6H22V3.2C22 2.4 22.6 1.8 23.4 1.8H37.6C38.4 1.8 39 2.4 39 3.2V4.6H37.4C37.2 9.4 34.4 12.6 29.8 12.6C25.2 12.6 22.5 9.6 22.3 5.4H17.7C17.5 9.6 14.8 12.6 10.2 12.6C5.6 12.6 2.8 9.4 2.6 4.6H1V3.2Z"
-              fill="#09090b"
-              stroke={isDark ? "none" : "rgba(255,255,255,0.34)"}
-              strokeWidth={isDark ? undefined : "0.75"}
-            />
-            {/* Kilau lensa tipis supaya tetap terbaca 2D tajam */}
-            <path
-              d="M6.2 4.2L4.7 8.4M26 4.2L24.5 8.4"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="1.2"
-              strokeLinecap="round"
-            />
-          </svg>
-        )}
+        <AnimatePresence>
+          {sunglasses && (
+            <motion.svg
+              key="avatar-sunglasses"
+              aria-hidden="true"
+              viewBox="0 0 40 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              initial={{ opacity: 0, y: -7, scale: 0.88 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.9 }}
+              transition={{ type: "spring", stiffness: 360, damping: 24 }}
+              className="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 z-20 w-[86%] h-auto"
+            >
+              {/* Kacamata full hitam solid agak turun agar bagian atas mata tetap mengintip */}
+              <path
+                d="M1 3.2C1 2.4 1.6 1.8 2.4 1.8H16.6C17.4 1.8 18 2.4 18 3.2V3.6H22V3.2C22 2.4 22.6 1.8 23.4 1.8H37.6C38.4 1.8 39 2.4 39 3.2V4.6H37.4C37.2 9.4 34.4 12.6 29.8 12.6C25.2 12.6 22.5 9.6 22.3 5.4H17.7C17.5 9.6 14.8 12.6 10.2 12.6C5.6 12.6 2.8 9.4 2.6 4.6H1V3.2Z"
+                fill="#000000"
+                stroke={isDark ? "none" : "rgba(255,255,255,0.22)"}
+                strokeWidth={isDark ? undefined : "0.6"}
+              />
+            </motion.svg>
+          )}
+        </AnimatePresence>
         </div>
-
-        {cowboyHat && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 14"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className={[
-              "pointer-events-none absolute left-1/2 -translate-x-1/2 -rotate-[8deg] origin-bottom z-20 animate-in fade-in-0 zoom-in-95 duration-200",
-              hatSizes[size] ?? hatSizes.md,
-            ].join(" ")}
-            style={{
-              filter: isDark
-                ? "drop-shadow(0 2px 4px rgba(0,0,0,0.45))"
-                : "drop-shadow(0 2px 4px rgba(0,0,0,0.18))",
-            }}
-          >
-            {/* Siluet 2D solid mengikuti bentuk topi ikon samaran (tanpa outline) */}
-            <path
-              d="M5 9.3L6.575 4.456A2 2 0 0 1 8.5 3H12a2 2 0 0 0 .862-.195l1.276-.61a2 2 0 0 1 2.752 1.148L19 9.3Z"
-              fill={hatFill}
-            />
-            <rect
-              x="1.6"
-              y="10.5"
-              width="20.8"
-              height="2.2"
-              rx="1.1"
-              fill={hatFill}
-            />
-          </svg>
-        )}
       </motion.div>
     </>
   );

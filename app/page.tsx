@@ -732,6 +732,13 @@ export default function Home() {
   const [selectedLockedModelName, setSelectedLockedModelName] = useState<string | undefined>(undefined);
   const [showShareModal, setShowShareModal] = useState(false);
   const [sharingSession, setSharingSession] = useState<ChatSession | null>(null);
+  const [tempTransitionPulse, setTempTransitionPulse] = useState<{
+    nonce: number;
+    entering: boolean;
+    x: string;
+    y: string;
+  } | null>(null);
+  const tempTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Mount-on-first-open tracker for modals: defers chunk download until first open,
   // then preserves the mounted instance and lifecycle across close/reopen.
@@ -3584,7 +3591,30 @@ export default function Home() {
     } catch {}
   };
 
-  const toggleTemporaryChat = () => {
+  const toggleTemporaryChat = (event?: React.MouseEvent<HTMLElement>) => {
+    let originX = "90%";
+    let originY = "44px";
+    try {
+      const btn = event?.currentTarget;
+      const stage = btn?.closest("[data-chat-stage]")?.getBoundingClientRect();
+      const rect = btn?.getBoundingClientRect();
+      if (stage && rect && rect.width > 0) {
+        originX = `${Math.round(rect.left - stage.left + rect.width / 2)}px`;
+        originY = `${Math.round(rect.top - stage.top + rect.height / 2)}px`;
+      }
+    } catch {}
+    setTempTransitionPulse({
+      nonce: Date.now(),
+      entering: !isTemporaryChat,
+      x: originX,
+      y: originY,
+    });
+    if (tempTransitionTimerRef.current) clearTimeout(tempTransitionTimerRef.current);
+    tempTransitionTimerRef.current = setTimeout(() => {
+      setTempTransitionPulse(null);
+      tempTransitionTimerRef.current = null;
+    }, 620);
+
     if (abortRef.current) {
       try {
         abortRef.current.abort();
@@ -7192,7 +7222,31 @@ export default function Home() {
             />
           </div>
         ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || activeView === "videographer_admin" || isHalamanActive ? null : (
-          <div className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch">
+          <div
+            data-chat-stage="true"
+            className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch"
+          >
+            {/* Circular reveal / morph wave overlay saat mengaktifkan atau menonaktifkan Mode Samaran */}
+            {tempTransitionPulse && (
+              <div
+                key={tempTransitionPulse.nonce}
+                aria-hidden="true"
+                style={
+                  {
+                    "--incog-x": tempTransitionPulse.x,
+                    "--incog-y": tempTransitionPulse.y,
+                    background: tempTransitionPulse.entering
+                      ? isDark
+                        ? `radial-gradient(circle at ${tempTransitionPulse.x} ${tempTransitionPulse.y}, rgba(255,255,255,0.14) 0%, rgba(12,12,15,0.42) 38%, rgba(0,0,0,0.62) 100%)`
+                        : `radial-gradient(circle at ${tempTransitionPulse.x} ${tempTransitionPulse.y}, rgba(0,0,0,0.08) 0%, rgba(24,24,27,0.16) 45%, rgba(24,24,27,0.22) 100%)`
+                      : isDark
+                        ? `radial-gradient(circle at ${tempTransitionPulse.x} ${tempTransitionPulse.y}, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.06) 45%, transparent 100%)`
+                        : `radial-gradient(circle at ${tempTransitionPulse.x} ${tempTransitionPulse.y}, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.22) 45%, transparent 100%)`,
+                  } as React.CSSProperties
+                }
+                className="pointer-events-none absolute inset-0 z-10 animate-incognito-wave"
+              />
+            )}
             {/* Top App Bar (Melayang di atas scroll container agar teks chat terus lanjut melewati belakang tombol, nol blur) */}
             <header className={`absolute inset-x-0 top-0 w-full z-20 pointer-events-none flex items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-2 bg-transparent ${
               isDark ? "text-zinc-300" : "text-zinc-900"
@@ -7359,71 +7413,96 @@ export default function Home() {
               </div>
             )}
 
-            {/* ─── HERO / EMPTY STATE (Animated Avatar without Box, Centered) ─── */}
-            {messages.length === 0 && (isTemporaryChat ? (
-              <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto -translate-y-4 sm:-translate-y-2 px-4">
-                <div className="relative pt-4 mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
-                  <Avatar
-                    size="md"
-                    shape="circle"
-                    blinking={true}
-                    lookAround={true}
-                    isDark={isDark}
-                    color="theme"
-                    cowboyHat={true}
-                    sunglasses={true}
-                    className="hover:scale-105 transition-transform select-none"
-                  />
-                </div>
-                <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                  Obrolan Sementara
-                </p>
-                <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                  Obrolan tidak disimpan dan langsung hilang saat ditutup.
-                </p>
-              </div>
-            ) : (() => {
+            {/* ─── HERO / EMPTY STATE (Single Continuous Avatar Morph between Normal & Samaran) ─── */}
+            {messages.length === 0 && (() => {
               const desktopHero = getHeroGreeting(heroGreetingIndex, chatAccountName);
               const mobileGreetingTitle = `${getTimeGreeting()}, ${chatAccountName}`;
               const mobileGreetingSubtitle = "What would you like to build or explore today?";
 
               return (
-                <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-2xl mx-auto my-auto translate-y-2 sm:translate-y-4 md:translate-y-5">
-                  
-                  {/* Usick One Animated Avatar Icon (Pure White in Dark Mode, Obsidian in Light Mode) */}
+                <motion.div
+                  layout
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                  className={`flex flex-col items-center justify-center text-center select-none py-2 sm:py-4 w-full mx-auto my-auto ${
+                    isTemporaryChat
+                      ? "max-w-md px-4 -translate-y-4 sm:-translate-y-2"
+                      : "max-w-2xl translate-y-2 sm:translate-y-4 md:translate-y-5"
+                  }`}
+                >
+                  {/* Usick One Animated Avatar (bermorph langsung antara mode normal dan samaran tanpa unmount) */}
                   <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
+                    {tempTransitionPulse && (
+                      <span
+                        key={`ring-${tempTransitionPulse.nonce}`}
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute size-12 rounded-full border-2 animate-incognito-ring ${
+                          isDark ? "border-white/55" : "border-zinc-900/45"
+                        }`}
+                      />
+                    )}
                     <Avatar
                       size="md"
                       shape="circle"
                       blinking={true}
+                      lookAround={true}
                       isDark={isDark}
                       color="theme"
+                      sunglasses={isTemporaryChat}
                       className="hover:scale-105 transition-transform select-none"
                     />
                   </div>
 
-                  {/* ─── MOBILE ONLY (sm:hidden): Salam Waktu Standar ─── */}
-                  <div className="block sm:hidden select-none w-full">
-                    <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                      {mobileGreetingTitle}
-                    </h1>
-                    <p className={`mt-1.5 mb-2 text-sm font-medium max-w-md px-2 mx-auto select-none min-h-[2.25rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                      <TypewriterText text={mobileGreetingSubtitle} speed={36} delay={800} enabled={!isInitializing} />
-                    </p>
-                  </div>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {isTemporaryChat ? (
+                      <motion.div
+                        key="hero-temporary"
+                        initial={{ opacity: 0, y: 8, scale: 0.97, filter: "blur(5px)" }}
+                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                        exit={{ opacity: 0, y: -6, scale: 0.97, filter: "blur(5px)" }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full"
+                      >
+                        <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                          Obrolan Sementara
+                        </p>
+                        <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                          Obrolan tidak disimpan dan langsung hilang saat ditutup.
+                        </p>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="hero-standard"
+                        initial={{ opacity: 0, y: 8, scale: 0.97, filter: "blur(5px)" }}
+                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                        exit={{ opacity: 0, y: -6, scale: 0.97, filter: "blur(5px)" }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full"
+                      >
+                        {/* ─── MOBILE ONLY (sm:hidden): Salam Waktu Standar ─── */}
+                        <div className="block sm:hidden select-none w-full">
+                          <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                            {mobileGreetingTitle}
+                          </h1>
+                          <p className={`mt-1.5 mb-2 text-sm font-medium max-w-md px-2 mx-auto select-none min-h-[2.25rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                            <TypewriterText text={mobileGreetingSubtitle} speed={36} delay={800} enabled={!isInitializing} />
+                          </p>
+                        </div>
 
-                  {/* ─── DESKTOP ONLY (hidden sm:block): 10 Variasi Bergulir ─── */}
-                  <div className="hidden sm:block select-none w-full">
-                    <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                      {desktopHero.title}
-                    </h1>
-                    <p className={`mt-1.5 mb-2 sm:text-base font-medium max-w-md px-2 mx-auto select-none min-h-[1.75rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                      <TypewriterText text={desktopHero.subtitle} speed={36} delay={800} enabled={!isInitializing} />
-                    </p>
-                  </div>
-                </div>
+                        {/* ─── DESKTOP ONLY (hidden sm:block): 10 Variasi Bergulir ─── */}
+                        <div className="hidden sm:block select-none w-full">
+                          <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                            {desktopHero.title}
+                          </h1>
+                          <p className={`mt-1.5 mb-2 sm:text-base font-medium max-w-md px-2 mx-auto select-none min-h-[1.75rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                            <TypewriterText text={desktopHero.subtitle} speed={36} delay={800} enabled={!isInitializing} />
+                          </p>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
               );
-            })())}
+            })()}
 
             {/* ─── ACTIVE CHAT MESSAGES ─────────────────────────────────────── */}
             {messages.map((msg) => {
