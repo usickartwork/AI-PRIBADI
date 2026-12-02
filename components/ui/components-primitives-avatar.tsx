@@ -34,6 +34,7 @@ export interface AvatarProps {
   isDark?: boolean;
   lookAround?: boolean;
   cowboyHat?: boolean;
+  sunglasses?: boolean;
 }
 
 const BLINK_KEYFRAMES = `
@@ -283,6 +284,7 @@ export function Avatar({
   isDark = true,
   lookAround = true,
   cowboyHat = false,
+  sunglasses = false,
 }: AvatarProps) {
   const uid = useId();
   const noiseId = `av-n${uid.replace(/\W/g, "")}`;
@@ -588,6 +590,32 @@ export function Avatar({
             />
           </div>
         </div>
+
+        {sunglasses && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 40 16"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 z-20 w-[86%] h-auto animate-in fade-in-0 zoom-in-95 duration-200"
+          >
+            {/* Kacamata hitam 2D sedikit diturunkan agar bagian atas mata tetap terlihat mengintip */}
+            {/* Tangkai / frame atas */}
+            <path
+              d="M1 3.2C1 2.4 1.6 1.8 2.4 1.8H16.6C17.4 1.8 18 2.4 18 3.2V3.6H22V3.2C22 2.4 22.6 1.8 23.4 1.8H37.6C38.4 1.8 39 2.4 39 3.2V4.6H37.4C37.2 9.4 34.4 12.6 29.8 12.6C25.2 12.6 22.5 9.6 22.3 5.4H17.7C17.5 9.6 14.8 12.6 10.2 12.6C5.6 12.6 2.8 9.4 2.6 4.6H1V3.2Z"
+              fill="#09090b"
+              stroke={isDark ? "none" : "rgba(255,255,255,0.34)"}
+              strokeWidth={isDark ? undefined : "0.75"}
+            />
+            {/* Kilau lensa tipis supaya tetap terbaca 2D tajam */}
+            <path
+              d="M6.2 4.2L4.7 8.4M26 4.2L24.5 8.4"
+              stroke="rgba(255,255,255,0.28)"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        )}
         </div>
 
         {cowboyHat && (

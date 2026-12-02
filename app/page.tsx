@@ -7371,6 +7371,7 @@ export default function Home() {
                     isDark={isDark}
                     color="theme"
                     cowboyHat={true}
+                    sunglasses={true}
                     className="hover:scale-105 transition-transform select-none"
                   />
                 </div>
