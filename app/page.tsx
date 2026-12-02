@@ -2212,6 +2212,7 @@ export default function Home() {
   const bottomCornerMaskRef = useRef<SVGSVGElement | null>(null);
   const cornerLineRef = useRef<HTMLDivElement | null>(null);
   const seamBridgeRef = useRef<HTMLDivElement | null>(null);
+  const drawerAnimsRef = useRef<Animation[]>([]);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2382,7 +2383,20 @@ export default function Home() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const cancelDrawerAnimations = useCallback(() => {
+    const anims = drawerAnimsRef.current;
+    if (anims.length > 0) {
+      anims.forEach((a) => {
+        try {
+          a.cancel();
+        } catch {}
+      });
+      drawerAnimsRef.current = [];
+    }
+  }, []);
+
   const clearDragStyles = useCallback(() => {
+    cancelDrawerAnimations();
     if (typeof document !== "undefined") {
       document.documentElement.removeAttribute("data-drawer-dragging");
     }
@@ -2390,58 +2404,38 @@ export default function Home() {
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
     }
     if (sidebarRef.current) {
-      sidebarRef.current.style.animation = "";
       sidebarRef.current.style.transition = "";
       sidebarRef.current.style.translate = "";
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
-      sidebarRef.current.style.removeProperty("--drawer-from-x");
-      sidebarRef.current.style.removeProperty("--drawer-to-x");
-      sidebarRef.current.style.removeProperty("--drawer-dur");
     }
     if (mainRef.current) {
-      mainRef.current.style.animation = "";
       mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
-      mainRef.current.style.removeProperty("--drawer-from-x");
-      mainRef.current.style.removeProperty("--drawer-to-x");
-      mainRef.current.style.removeProperty("--drawer-dur");
     }
     if (backdropRef.current) {
-      backdropRef.current.style.animation = "";
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
       backdropRef.current.style.visibility = "";
-      backdropRef.current.style.removeProperty("--backdrop-from");
-      backdropRef.current.style.removeProperty("--backdrop-to");
-      backdropRef.current.style.removeProperty("--drawer-dur");
     }
     if (cornerMasksWrapRef.current) {
       cornerMasksWrapRef.current.style.opacity = "";
     }
     [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
       if (!el) return;
-      el.style.animation = "";
       el.style.transition = "";
       el.style.transform = "";
-      el.style.removeProperty("--corner-from");
-      el.style.removeProperty("--corner-to");
-      el.style.removeProperty("--drawer-dur");
     });
     [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
       if (!el) return;
-      el.style.animation = "";
       el.style.transition = "";
       el.style.opacity = "";
-      el.style.removeProperty("--backdrop-from");
-      el.style.removeProperty("--backdrop-to");
-      el.style.removeProperty("--drawer-dur");
     });
-  }, []);
+  }, [cancelDrawerAnimations]);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
   useEffect(() => {
@@ -2450,12 +2444,13 @@ export default function Home() {
     }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive fluid push-drawer controller (damped Kimi-feel drag + GPU keyframe ease-in-out)
+  // Interactive fluid push-drawer controller (damped drag + Web Animations API 60 FPS anti-flick-drop)
   useEffect(() => {
     if (!user) return;
 
     let touchStartX = 0;
     let touchStartY = 0;
+    let touchStartTime = 0;
     let dragStartClientX = 0;
     let dragStartOffset = 0;
     let activeDrawerWidth = 300;
@@ -2490,6 +2485,11 @@ export default function Home() {
     };
 
     const beginDragStyles = () => {
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
+      }
+      cancelDrawerAnimations();
       document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
       const sidebar = sidebarRef.current;
@@ -2497,18 +2497,15 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
-        sidebar.style.animation = "none";
         sidebar.style.transition = "none";
         sidebar.style.opacity = "1";
         sidebar.style.visibility = "visible";
         sidebar.style.pointerEvents = "auto";
       }
       if (main) {
-        main.style.animation = "none";
         main.style.transition = "none";
       }
       if (backdrop) {
-        backdrop.style.animation = "none";
         backdrop.style.transition = "none";
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
@@ -2518,12 +2515,10 @@ export default function Home() {
       }
       [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
         if (!el) return;
-        el.style.animation = "none";
         el.style.transition = "none";
       });
       [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
         if (!el) return;
-        el.style.animation = "none";
         el.style.transition = "none";
       });
     };
@@ -2572,8 +2567,8 @@ export default function Home() {
         return;
       }
 
-      // Exponential smoothing ~22 rad/s: terasa agak lambat lembut seperti Kimi tanpa patah-patah
-      const alpha = 1 - Math.exp(-22 * dtSec);
+      // Exponential smoothing ~28 rad/s: lincah ikut flick cepat sekaligus halus tanpa jitter
+      const alpha = 1 - Math.exp(-28 * dtSec);
       smoothedDragPos += diff * alpha;
       applyDragPositions(smoothedDragPos, activeDrawerWidth);
       dragRafId = window.requestAnimationFrame(stepDragFrame);
@@ -2584,6 +2579,130 @@ export default function Home() {
       if (dragRafId !== 0) return;
       lastRafTime = performance.now();
       dragRafId = window.requestAnimationFrame(stepDragFrame);
+    };
+
+    const runSnapAnimation = (fromPos: number, shouldOpen: boolean, drawerWidth: number, isFastFlick: boolean) => {
+      const toPos = shouldOpen ? drawerWidth : 0;
+      const fromProgress = drawerWidth > 0 ? Math.max(0, Math.min(1, fromPos / drawerWidth)) : 0;
+      const toProgress = shouldOpen ? 1 : 0;
+
+      // Hitung durasi proporsional sisa jarak (atau cepat halus saat flick) agar selalu terasa ringan & mulus
+      const distanceRatio = drawerWidth > 0 ? Math.abs(toPos - fromPos) / drawerWidth : 1;
+      const animDuration = isFastFlick
+        ? Math.max(220, Math.round(330 * Math.max(0.45, distanceRatio)))
+        : Math.max(240, Math.round(400 * Math.max(0.45, distanceRatio)));
+      const easing = isFastFlick
+        ? "cubic-bezier(0.16, 1, 0.3, 1)" // fast-flick: langsung meluncur ikut momentum jari lalu melambat lembut
+        : "cubic-bezier(0.38, 0.05, 0.22, 1)"; // lepas pelan: ease-in & ease-out halus
+
+      document.documentElement.setAttribute("data-drawer-dragging", "true");
+      window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
+
+      cancelDrawerAnimations();
+      isSnapAnimatingRef.current = true;
+      sidebarOpenRef.current = shouldOpen;
+
+      const anims: Animation[] = [];
+      const opts: KeyframeAnimationOptions = {
+        duration: animDuration,
+        easing,
+        fill: "forwards",
+      };
+
+      const sidebar = sidebarRef.current;
+      const main = mainRef.current;
+      const backdrop = backdropRef.current;
+
+      if (sidebar) {
+        sidebar.style.transition = "none";
+        sidebar.style.opacity = "1";
+        sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
+        sidebar.style.visibility = "visible";
+        if (typeof sidebar.animate === "function") {
+          anims.push(
+            sidebar.animate(
+              [
+                { transform: `translate3d(${fromPos - drawerWidth}px, 0, 0)` },
+                { transform: `translate3d(${toPos - drawerWidth}px, 0, 0)` },
+              ],
+              opts
+            )
+          );
+        } else {
+          sidebar.style.transform = `translate3d(${toPos - drawerWidth}px, 0, 0)`;
+        }
+      }
+
+      if (main) {
+        main.style.transition = "none";
+        if (typeof main.animate === "function") {
+          anims.push(
+            main.animate(
+              [
+                { transform: `translate3d(${fromPos}px, 0, 0)` },
+                { transform: `translate3d(${toPos}px, 0, 0)` },
+              ],
+              opts
+            )
+          );
+        } else {
+          main.style.transform = `translate3d(${toPos}px, 0, 0)`;
+        }
+      }
+
+      if (backdrop) {
+        backdrop.style.transition = "none";
+        backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
+        backdrop.style.visibility = "visible";
+        if (typeof backdrop.animate === "function") {
+          anims.push(backdrop.animate([{ opacity: fromProgress }, { opacity: toProgress }], opts));
+        } else {
+          backdrop.style.opacity = String(toProgress);
+        }
+      }
+
+      if (cornerMasksWrapRef.current) {
+        cornerMasksWrapRef.current.style.opacity = "1";
+      }
+
+      [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.transition = "none";
+        if (typeof el.animate === "function") {
+          anims.push(
+            el.animate(
+              [{ transform: `scale(${fromProgress})` }, { transform: `scale(${toProgress})` }],
+              opts
+            )
+          );
+        } else {
+          el.style.transform = `scale(${toProgress})`;
+        }
+      });
+
+      [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.transition = "none";
+        if (typeof el.animate === "function") {
+          anims.push(el.animate([{ opacity: fromProgress }, { opacity: toProgress }], opts));
+        } else {
+          el.style.opacity = String(toProgress);
+        }
+      });
+
+      drawerAnimsRef.current = anims;
+
+      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
+      snapResetTimerRef.current = setTimeout(() => {
+        snapResetTimerRef.current = null;
+        isSnapAnimatingRef.current = false;
+        setSidebarOpen(shouldOpen);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            clearDragStyles();
+          });
+        });
+      }, animDuration + 24);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -2618,10 +2737,6 @@ export default function Home() {
         return;
       }
 
-      if (snapResetTimerRef.current) {
-        clearTimeout(snapResetTimerRef.current);
-        snapResetTimerRef.current = null;
-      }
       if (dragRafId !== 0) {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;
@@ -2631,6 +2746,7 @@ export default function Home() {
       const now = performance.now();
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
+      touchStartTime = now;
       lastSampleX = touch.clientX;
       lastSampleTime = now;
       prevSampleX = touch.clientX;
@@ -2683,7 +2799,7 @@ export default function Home() {
         if (wasAnimating && Math.abs(deltaX) > 6) {
           isDragging = true;
           isSnapAnimatingRef.current = false;
-          dragStartClientX = touch.clientX;
+          dragStartClientX = touchStartX + (deltaX > 0 ? 6 : -6);
           dragStartOffset = Math.max(0, Math.min(liveOffset, activeDrawerWidth));
           smoothedDragPos = dragStartOffset;
           targetDragPos = dragStartOffset;
@@ -2692,7 +2808,7 @@ export default function Home() {
         } else if (!isCurrentlyOpen && deltaX > 6) {
           isDragging = true;
           isSnapAnimatingRef.current = false;
-          dragStartClientX = touch.clientX;
+          dragStartClientX = touchStartX + 6;
           dragStartOffset = 0;
           smoothedDragPos = 0;
           targetDragPos = 0;
@@ -2701,7 +2817,7 @@ export default function Home() {
         } else if (isCurrentlyOpen && deltaX < -6) {
           isDragging = true;
           isSnapAnimatingRef.current = false;
-          dragStartClientX = touch.clientX;
+          dragStartClientX = touchStartX - 6;
           dragStartOffset = activeDrawerWidth;
           smoothedDragPos = activeDrawerWidth;
           targetDragPos = activeDrawerWidth;
@@ -2719,7 +2835,7 @@ export default function Home() {
         if (e.cancelable) e.preventDefault();
 
         const now = performance.now();
-        if (now - lastSampleTime > 16) {
+        if (now - lastSampleTime > 12) {
           prevSampleX = lastSampleX;
           prevSampleTime = lastSampleTime;
           lastSampleX = touch.clientX;
@@ -2739,7 +2855,35 @@ export default function Home() {
       if (!isTracking) return;
       isTracking = false;
 
-      if (!isDragging) return;
+      const touch = e.changedTouches[0];
+      const now = performance.now();
+
+      // Tangkap fast-flick yang selesai terlalu cepat sebelum threshold drag touchmove sempat memicu
+      if (!isDragging) {
+        const totalDx = touch.clientX - touchStartX;
+        const totalDy = Math.abs(touch.clientY - touchStartY);
+        const totalDt = Math.max(10, now - touchStartTime);
+        const isCurrentlyOpen = sidebarOpenRef.current;
+        if (totalDt < 220 && Math.abs(totalDx) > 26 && Math.abs(totalDx) > totalDy * 1.35) {
+          const flickToOpen = !isCurrentlyOpen && totalDx > 26;
+          const flickToClose = isCurrentlyOpen && totalDx < -26;
+          if (flickToOpen || flickToClose) {
+            justDraggedRef.current = true;
+            setTimeout(() => {
+              justDraggedRef.current = false;
+            }, 80);
+            const drawerWidth = getDrawerWidth();
+            const liveStart = isSnapAnimatingRef.current
+              ? getLiveMainOffsetX(isCurrentlyOpen ? drawerWidth : 0)
+              : isCurrentlyOpen
+              ? drawerWidth
+              : 0;
+            runSnapAnimation(Math.max(0, Math.min(liveStart, drawerWidth)), flickToOpen, drawerWidth, true);
+          }
+        }
+        return;
+      }
+
       isDragging = false;
       if (dragRafId !== 0) {
         cancelAnimationFrame(dragRafId);
@@ -2760,8 +2904,6 @@ export default function Home() {
         return;
       }
 
-      const touch = e.changedTouches[0];
-      const now = performance.now();
       const drawerWidth = activeDrawerWidth || getDrawerWidth();
       const rawCurrentPos = Math.max(
         0,
@@ -2774,84 +2916,14 @@ export default function Home() {
       const instantVelocityX = (touch.clientX - prevSampleX) / dt; // px/ms
 
       let shouldOpen = sidebarOpenRef.current;
-      if (Math.abs(instantVelocityX) > 0.28) {
+      if (Math.abs(instantVelocityX) > 0.25) {
         shouldOpen = instantVelocityX > 0;
       } else {
         shouldOpen = progress >= 0.42;
       }
 
-      const sidebar = sidebarRef.current;
-      const main = mainRef.current;
-      const backdrop = backdropRef.current;
-      const toPos = shouldOpen ? drawerWidth : 0;
-      const fromProgress = drawerWidth > 0 ? fromPos / drawerWidth : 0;
-      const animDuration = Math.abs(instantVelocityX) > 0.35 ? 360 : 420; // ms lambat-enak ala Kimi
-      const easing = "cubic-bezier(0.42, 0, 0.16, 1)"; // true ease-in & ease-out
-
-      isSnapAnimatingRef.current = true;
-
-      if (sidebar) {
-        sidebar.style.transition = "none";
-        sidebar.style.setProperty("--drawer-from-x", `${fromPos - drawerWidth}px`);
-        sidebar.style.setProperty("--drawer-to-x", `${toPos - drawerWidth}px`);
-        sidebar.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        sidebar.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
-        sidebar.style.opacity = "1";
-        sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
-        sidebar.style.visibility = "visible";
-      }
-
-      if (main) {
-        main.style.transition = "none";
-        main.style.setProperty("--drawer-from-x", `${fromPos}px`);
-        main.style.setProperty("--drawer-to-x", `${toPos}px`);
-        main.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        main.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
-      }
-
-      if (backdrop) {
-        backdrop.style.transition = "none";
-        backdrop.style.setProperty("--backdrop-from", String(fromProgress));
-        backdrop.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-        backdrop.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        backdrop.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
-        backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
-        backdrop.style.visibility = "visible";
-      }
-
-      if (cornerMasksWrapRef.current) {
-        cornerMasksWrapRef.current.style.opacity = "1";
-      }
-      [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
-        if (!el) return;
-        el.style.transition = "none";
-        el.style.setProperty("--corner-from", String(fromProgress));
-        el.style.setProperty("--corner-to", shouldOpen ? "1" : "0");
-        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        el.style.animation = `drawerCornerMorph var(--drawer-dur) ${easing} forwards`;
-      });
-      [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
-        if (!el) return;
-        el.style.transition = "none";
-        el.style.setProperty("--backdrop-from", String(fromProgress));
-        el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        el.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
-      });
-
-      sidebarOpenRef.current = shouldOpen;
-
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
-      snapResetTimerRef.current = setTimeout(() => {
-        snapResetTimerRef.current = null;
-        isSnapAnimatingRef.current = false;
-        setSidebarOpen(shouldOpen);
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            clearDragStyles();
-          });
-        });
-      }, animDuration + 20);
+      const isFastFlick = Math.abs(instantVelocityX) > 0.35;
+      runSnapAnimation(fromPos, shouldOpen, drawerWidth, isFastFlick);
     };
 
     document.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -2862,13 +2934,14 @@ export default function Home() {
 
     return () => {
       if (dragRafId !== 0) cancelAnimationFrame(dragRafId);
+      cancelDrawerAnimations();
       document.removeEventListener("touchstart", handleTouchStart);
       document.removeEventListener("touchmove", handleTouchMove);
       document.removeEventListener("touchend", handleTouchEnd);
       document.removeEventListener("touchcancel", handleTouchEnd);
       document.removeEventListener("selectionchange", handleSelectionChange);
     };
-  }, [user, settingsOpen, activeView, clearDragStyles]);
+  }, [user, settingsOpen, activeView, clearDragStyles, cancelDrawerAnimations]);
 
   // Load models from API
   useEffect(() => {
