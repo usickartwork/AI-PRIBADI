@@ -7,7 +7,7 @@ import { IntroLoader, useAppInitializer } from "./components/IntroLoader";
 import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
-import { MessageCircleDashed, Mic } from "lucide-react";
+import { Loader2, MessageCircleDashed, Mic, Square } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -785,13 +785,22 @@ export default function Home() {
 
   const [input, setInput] = useState("");
   const [isDictating, setIsDictating] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
   const dictationRecRef = useRef<any>(null);
   const dictationActiveRef = useRef<boolean>(false);
   const dictationRunningRef = useRef<boolean>(false);
+  const dictationStartedRef = useRef<boolean>(false);
+  const dictationStartAtRef = useRef<number>(0);
   const dictationPendingStartRef = useRef<boolean>(false);
+  const dictationGotResultRef = useRef<boolean>(false);
   const dictationPrefixRef = useRef<string>("");
   const dictationFinalRef = useRef<string>("");
   const dictationLastFinalIdxRef = useRef<number>(-1);
+  const dictationMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const dictationMediaStreamRef = useRef<MediaStream | null>(null);
+  const dictationMediaChunksRef = useRef<Blob[]>([]);
+  const dictationMediaCancelRef = useRef<boolean>(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -3659,56 +3668,239 @@ export default function Home() {
     }
   }, [input]);
 
-  const stopDictation = useCallback(() => {
-    dictationActiveRef.current = false;
-    dictationPendingStartRef.current = false;
-    setIsDictating(false);
-
-    const rec = dictationRecRef.current;
-    if (rec) {
+  const releaseFallbackMedia = useCallback(() => {
+    if (dictationMediaStreamRef.current) {
       try {
-        rec.stop();
-      } catch {
-        dictationRecRef.current = null;
-        dictationRunningRef.current = false;
-      }
-      // Safety net bila browser tidak memicu onend setelah stop()
-      setTimeout(() => {
-        if (dictationRecRef.current === rec && !dictationActiveRef.current) {
+        dictationMediaStreamRef.current.getTracks().forEach((t) => {
           try {
+            t.stop();
+          } catch {}
+        });
+      } catch {}
+      dictationMediaStreamRef.current = null;
+    }
+    dictationMediaRecorderRef.current = null;
+  }, []);
+
+  const stopDictation = useCallback(
+    (cancel = true) => {
+      dictationActiveRef.current = false;
+      dictationPendingStartRef.current = false;
+      dictationMediaCancelRef.current = cancel;
+      setIsDictating(false);
+
+      const rec = dictationRecRef.current;
+      if (rec) {
+        try {
+          if (cancel) {
             rec.onresult = null;
             rec.onerror = null;
             rec.onend = null;
             rec.onstart = null;
             rec.abort();
-          } catch {}
+            dictationRecRef.current = null;
+            dictationRunningRef.current = false;
+          } else {
+            rec.stop();
+            // Safety net bila browser tidak memicu onend setelah stop()
+            setTimeout(() => {
+              if (dictationRecRef.current === rec && !dictationActiveRef.current) {
+                try {
+                  rec.onresult = null;
+                  rec.onerror = null;
+                  rec.onend = null;
+                  rec.onstart = null;
+                  rec.abort();
+                } catch {}
+                dictationRecRef.current = null;
+                dictationRunningRef.current = false;
+              }
+            }, 450);
+          }
+        } catch {
           dictationRecRef.current = null;
           dictationRunningRef.current = false;
         }
-      }, 600);
-    } else {
-      dictationRunningRef.current = false;
-    }
-  }, []);
+      } else {
+        dictationRunningRef.current = false;
+      }
+
+      const mediaRec = dictationMediaRecorderRef.current;
+      if (mediaRec && mediaRec.state !== "inactive") {
+        try {
+          mediaRec.stop();
+          return;
+        } catch {}
+      }
+      dictationMediaChunksRef.current = [];
+      releaseFallbackMedia();
+    },
+    [releaseFallbackMedia]
+  );
 
   useEffect(() => {
     return () => {
-      dictationActiveRef.current = false;
-      dictationPendingStartRef.current = false;
-      const rec = dictationRecRef.current;
-      dictationRecRef.current = null;
-      dictationRunningRef.current = false;
-      if (rec) {
-        try {
-          rec.onresult = null;
-          rec.onerror = null;
-          rec.onend = null;
-          rec.onstart = null;
-          rec.abort();
-        } catch {}
-      }
+      stopDictation(true);
     };
-  }, []);
+  }, [stopDictation]);
+
+  const startFallbackMediaRecorder = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setIsDictating(false);
+      dictationActiveRef.current = false;
+      setMicError("Browser ini belum mendukung fitur mikrofon. Coba gunakan Safari atau Chrome terbaru.");
+      return;
+    }
+
+    dictationActiveRef.current = true;
+    dictationMediaCancelRef.current = false;
+    dictationMediaChunksRef.current = [];
+    setMicError(null);
+    setIsDictating(true);
+
+    try {
+      releaseFallbackMedia();
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
+      if (!dictationActiveRef.current || dictationMediaCancelRef.current) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {}
+        });
+        setIsDictating(false);
+        return;
+      }
+
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      let chosenMime = "";
+      if (typeof MediaRecorder.isTypeSupported === "function") {
+        for (const candidate of preferredTypes) {
+          if (MediaRecorder.isTypeSupported(candidate)) {
+            chosenMime = candidate;
+            break;
+          }
+        }
+      }
+
+      let recorder: MediaRecorder;
+      try {
+        const opts: MediaRecorderOptions = { audioBitsPerSecond: 16000 };
+        if (chosenMime) opts.mimeType = chosenMime;
+        recorder = new MediaRecorder(stream, opts);
+      } catch {
+        recorder = chosenMime
+          ? new MediaRecorder(stream, { mimeType: chosenMime })
+          : new MediaRecorder(stream);
+      }
+
+      dictationMediaStreamRef.current = stream;
+      dictationMediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          dictationMediaChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        dictationMediaChunksRef.current = [];
+        releaseFallbackMedia();
+        dictationActiveRef.current = false;
+        setIsDictating(false);
+        setMicError("Gagal merekam suara. Pastikan mikrofon tidak dipakai aplikasi lain.");
+      };
+
+      recorder.onstop = async () => {
+        const shouldCancel = dictationMediaCancelRef.current;
+        const chunks = [...dictationMediaChunksRef.current];
+        const recordedMime = recorder.mimeType || chosenMime || "audio/webm";
+        dictationMediaChunksRef.current = [];
+
+        releaseFallbackMedia();
+        dictationActiveRef.current = false;
+        setIsDictating(false);
+
+        if (shouldCancel || chunks.length === 0) return;
+
+        const audioBlob = new Blob(chunks, { type: recordedMime });
+        if (audioBlob.size < 250) return;
+
+        const cleanMime = recordedMime.split(";")[0].trim() || "audio/webm";
+        setIsTranscribing(true);
+        try {
+          const res = await fetch("/api/voice/transcribe", {
+            method: "POST",
+            headers: {
+              "Content-Type": cleanMime,
+              "X-Audio-Mime": cleanMime,
+            },
+            body: audioBlob,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setMicError(data?.error || "Gagal mengubah suara menjadi teks.");
+            return;
+          }
+          const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+          if (!transcript) {
+            setMicError("Suara tidak terdengar jelas. Silakan bicara lebih dekat.");
+            return;
+          }
+          setInput((prev) => {
+            const base = prev.trimEnd();
+            return base ? `${base} ${transcript}` : transcript;
+          });
+          requestAnimationFrame(() => {
+            autoResize();
+            textareaRef.current?.focus();
+          });
+        } catch {
+          setMicError("Koneksi bermasalah saat mengubah suara menjadi teks.");
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+
+      try {
+        recorder.start(200);
+      } catch {
+        recorder.start();
+      }
+    } catch (err: any) {
+      releaseFallbackMedia();
+      dictationActiveRef.current = false;
+      setIsDictating(false);
+      const errName = err?.name || "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        setMicError("Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan browser Anda.");
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setMicError("Mikrofon tidak terdeteksi di perangkat ini.");
+      } else {
+        setMicError("Tidak dapat mengaktifkan mikrofon. Pastikan izin mikrofon browser aktif.");
+      }
+    }
+  }, [releaseFallbackMedia]);
 
   const createFreshRecognizer = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -3724,12 +3916,14 @@ export default function Home() {
 
     rec.onstart = () => {
       dictationRunningRef.current = true;
+      dictationStartedRef.current = true;
       dictationFinalRef.current = "";
       dictationLastFinalIdxRef.current = -1;
     };
 
     rec.onresult = (event: any) => {
       if (!dictationActiveRef.current) return;
+      dictationGotResultRef.current = true;
 
       let interimChunk = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -3765,8 +3959,36 @@ export default function Home() {
 
     rec.onerror = (e: any) => {
       const errCode = e?.error || "";
-      if (errCode === "aborted" || errCode === "no-speech") {
-        // Biarkan onend membersihkan state tanpa menampilkan error
+      if (errCode === "aborted") {
+        return;
+      }
+
+      if (errCode === "no-speech") {
+        if (!dictationGotResultRef.current) {
+          setMicError("Tidak ada suara yang terdeteksi. Coba bicara lebih dekat ke mikrofon.");
+        }
+        return;
+      }
+
+      // Jika Web Speech API diblokir di perangkat mobile (service-not-allowed / network / audio-capture), pindah otomatis ke MediaRecorder
+      if (
+        (errCode === "service-not-allowed" ||
+          errCode === "network" ||
+          errCode === "audio-capture") &&
+        !dictationGotResultRef.current
+      ) {
+        try {
+          rec.onresult = null;
+          rec.onerror = null;
+          rec.onend = null;
+          rec.onstart = null;
+          rec.abort();
+        } catch {}
+        if (dictationRecRef.current === rec) {
+          dictationRecRef.current = null;
+        }
+        dictationRunningRef.current = false;
+        void startFallbackMediaRecorder();
         return;
       }
 
@@ -3775,15 +3997,13 @@ export default function Home() {
       setIsDictating(false);
 
       if (errCode === "not-allowed" || errCode === "service-not-allowed") {
-        setError(
+        setMicError(
           "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk menggunakan dikte suara."
         );
       } else if (errCode === "audio-capture") {
-        setError("Mikrofon tidak terdeteksi atau sedang dipakai aplikasi lain.");
-      } else if (errCode === "network") {
-        setError("Koneksi ke layanan pengenalan suara browser terputus. Coba lagi.");
+        setMicError("Mikrofon tidak terdeteksi atau sedang dipakai aplikasi lain.");
       } else if (errCode) {
-        setError(`Gagal menangkap suara (${errCode}).`);
+        setMicError(`Gagal menangkap suara (${errCode}).`);
       }
     };
 
@@ -3799,6 +4019,8 @@ export default function Home() {
         const fresh = createFreshRecognizer();
         if (fresh) {
           dictationRecRef.current = fresh;
+          dictationStartedRef.current = false;
+          dictationStartAtRef.current = Date.now();
           dictationFinalRef.current = "";
           dictationLastFinalIdxRef.current = -1;
           try {
@@ -3812,17 +4034,30 @@ export default function Home() {
         }
       }
 
+      // Jika browser mobile (mis. iOS Safari / Android) langsung menutup SpeechRecognition sebelum sempat mendengarkan suara, pindah otomatis ke MediaRecorder
+      if (
+        dictationActiveRef.current &&
+        !dictationGotResultRef.current &&
+        (!dictationStartedRef.current || Date.now() - dictationStartAtRef.current < 800)
+      ) {
+        dictationPendingStartRef.current = false;
+        void startFallbackMediaRecorder();
+        return;
+      }
+
       dictationPendingStartRef.current = false;
       dictationActiveRef.current = false;
       setIsDictating(false);
     };
 
     return rec;
-  }, []);
+  }, [startFallbackMediaRecorder]);
 
   const toggleDictation = () => {
+    if (isTranscribing) return;
+
     if (isDictating || dictationActiveRef.current) {
-      stopDictation();
+      stopDictation(false);
       return;
     }
 
@@ -3831,26 +4066,29 @@ export default function Home() {
     const SpeechRecognitionCtor =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
+    // Jika browser mobile (mis. Chrome iOS / Firefox / WebView) tidak mendukung SpeechRecognition, langsung gunakan MediaRecorder
     if (!SpeechRecognitionCtor) {
-      setError(
-        "Browser ini belum mendukung fitur Speech-to-Text (dikte suara). Gunakan Chrome, Safari, atau Edge terbaru."
-      );
+      void startFallbackMediaRecorder();
       return;
     }
 
     dictationPrefixRef.current = input.trimEnd();
     dictationFinalRef.current = "";
     dictationLastFinalIdxRef.current = -1;
+    dictationGotResultRef.current = false;
+    dictationStartedRef.current = false;
+    dictationStartAtRef.current = Date.now();
     dictationActiveRef.current = true;
+    setMicError(null);
     setError(null);
     setIsDictating(true);
 
-    // Jika sesi sebelumnya masih proses berhenti (onend belum selesai), tandai agar otomatis langsung mulai ulang begitu onend tuntas
+    // Jika sesi sebelumnya masih proses berhenti (onend belum selesai), batalkan bersih lalu mulai ulang
     if (dictationRunningRef.current || dictationRecRef.current) {
       const oldRec = dictationRecRef.current;
       dictationPendingStartRef.current = true;
       try {
-        oldRec?.stop();
+        oldRec?.abort();
       } catch {}
       setTimeout(() => {
         if (dictationPendingStartRef.current && dictationActiveRef.current && dictationRecRef.current === oldRec) {
@@ -3869,25 +4107,25 @@ export default function Home() {
           const fresh = createFreshRecognizer();
           if (fresh) {
             dictationRecRef.current = fresh;
+            dictationStartedRef.current = false;
+            dictationStartAtRef.current = Date.now();
             try {
               dictationRunningRef.current = true;
               fresh.start();
             } catch {
               dictationRunningRef.current = false;
-              dictationActiveRef.current = false;
               dictationRecRef.current = null;
-              setIsDictating(false);
+              void startFallbackMediaRecorder();
             }
           }
         }
-      }, 300);
+      }, 150);
       return;
     }
 
     const rec = createFreshRecognizer();
     if (!rec) {
-      dictationActiveRef.current = false;
-      setIsDictating(false);
+      void startFallbackMediaRecorder();
       return;
     }
 
@@ -3895,20 +4133,17 @@ export default function Home() {
     try {
       dictationRunningRef.current = true;
       rec.start();
-    } catch (err: any) {
-      if (err?.name === "InvalidStateError") {
-        dictationPendingStartRef.current = true;
-        try {
-          rec.stop();
-        } catch {}
-        return;
-      }
+    } catch {
+      try {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onstart = null;
+        rec.abort();
+      } catch {}
       dictationRunningRef.current = false;
-      dictationActiveRef.current = false;
-      dictationPendingStartRef.current = false;
       dictationRecRef.current = null;
-      setIsDictating(false);
-      setError("Tidak dapat memulai mikrofon. Pastikan izin mikrofon aktif.");
+      void startFallbackMediaRecorder();
     }
   };
 
@@ -4204,19 +4439,38 @@ export default function Home() {
           </div>
         )}
 
+        {/* Inline Mic Notice (Langsung terlihat tepat di atas kotak chat jika ada kendala izin/perangkat) */}
+        {micError && (
+          <div className="mb-1 flex items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-500 dark:text-red-400">
+            <span className="leading-snug">{micError}</span>
+            <button
+              type="button"
+              onClick={() => setMicError(null)}
+              className="shrink-0 px-1 font-bold hover:opacity-80 cursor-pointer"
+              aria-label="Tutup peringatan mikrofon"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* Textarea Input (Full width, narrowed vertically) */}
         <div className="relative">
           <textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => {
-              if (dictationActiveRef.current) stopDictation();
+              if (dictationActiveRef.current) stopDictation(true);
               setInput(e.target.value);
               autoResize();
             }}
             onKeyDown={handleKeyDown}
             placeholder={
-              selectedImage
+              isTranscribing
+                ? "Mengubah suara menjadi teks..."
+                : isDictating
+                ? "Sedang mendengarkan suara Anda..."
+                : selectedImage
                 ? "Ketik perintah untuk foto ini (misal: analisis, jelaskan, terjemahkan)..."
                 : selectedFile
                 ? `Ketik perintah untuk file ${selectedFile.name}...`
@@ -4429,19 +4683,32 @@ export default function Home() {
               <button
                 type="button"
                 onClick={toggleDictation}
+                disabled={isTranscribing && !isDictating}
                 aria-pressed={isDictating}
                 data-no-sidebar-swipe
-                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
                   isDictating
-                    ? "bg-red-600 hover:bg-red-700 text-white border border-red-600"
+                    ? "bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-500/35 animate-pulse"
                     : isDark
                     ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70"
                     : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200"
                 }`}
-                title={isDictating ? "Hentikan mikrofon" : "Dikte suara ke teks (Speech-to-Text)"}
-                aria-label={isDictating ? "Hentikan mikrofon" : "Dikte suara ke teks"}
+                title={
+                  isTranscribing && !isDictating
+                    ? "Mengubah suara menjadi teks..."
+                    : isDictating
+                    ? "Hentikan dikte suara"
+                    : "Dikte suara ke teks (Speech-to-Text)"
+                }
+                aria-label={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks"}
               >
-                <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5" strokeWidth={2.1} />
+                {isTranscribing && !isDictating ? (
+                  <Loader2 className="w-4.5 h-4.5 sm:w-5 sm:h-5 animate-spin" />
+                ) : isDictating ? (
+                  <Square className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
+                ) : (
+                  <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5" strokeWidth={2.1} />
+                )}
               </button>
             )}
             {isStreaming ? (
