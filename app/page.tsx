@@ -2188,7 +2188,6 @@ export default function Home() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const justDraggedRef = useRef<boolean>(false);
@@ -2365,10 +2364,6 @@ export default function Home() {
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
     }
-    if (mainRef.current) {
-      mainRef.current.style.transition = "";
-      mainRef.current.style.transform = "";
-    }
     if (backdropRef.current) {
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
@@ -2384,7 +2379,7 @@ export default function Home() {
     }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive 1:1 mobile push-drawer controller (panel & halaman utama tergeser bersamaan layaknya ChatGPT/Claude/Gemini)
+  // Interactive 1:1 mobile sidebar slide controller (panel menggeser mulus di atas halaman yang tetap standby)
   useEffect(() => {
     if (!user) return;
 
@@ -2392,7 +2387,7 @@ export default function Home() {
     let touchStartY = 0;
     let dragStartClientX = 0;
     let dragStartOffset = 0;
-    let activeDrawerWidth = 280;
+    let activeDrawerWidth = 300;
     let lastSampleX = 0;
     let lastSampleTime = 0;
     let prevSampleX = 0;
@@ -2402,14 +2397,13 @@ export default function Home() {
     let resetTimerId: ReturnType<typeof setTimeout> | null = null;
 
     const getDrawerWidth = () => {
-      if (typeof window === "undefined") return 280;
+      if (typeof window === "undefined") return 300;
       const measured = sidebarRef.current?.offsetWidth || 0;
-      return measured > 100 ? measured : Math.min(window.innerWidth * 0.75, 280);
+      return measured > 100 ? measured : Math.min(window.innerWidth * 0.84, 320);
     };
 
     const beginDragStyles = () => {
       const sidebar = sidebarRef.current;
-      const main = mainRef.current;
       const backdrop = backdropRef.current;
 
       if (sidebar) {
@@ -2417,9 +2411,6 @@ export default function Home() {
         sidebar.style.opacity = "1";
         sidebar.style.visibility = "visible";
         sidebar.style.pointerEvents = "auto";
-      }
-      if (main) {
-        main.style.transition = "none";
       }
       if (backdrop) {
         backdrop.style.transition = "none";
@@ -2432,14 +2423,10 @@ export default function Home() {
       const clamped = Math.max(0, Math.min(currentPos, drawerWidth));
       const progress = drawerWidth > 0 ? clamped / drawerWidth : 0;
       const sidebar = sidebarRef.current;
-      const main = mainRef.current;
       const backdrop = backdropRef.current;
 
       if (sidebar) {
         sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
-      }
-      if (main) {
-        main.style.transform = `translate3d(${clamped}px, 0, 0)`;
       }
       if (backdrop) {
         backdrop.style.opacity = String(progress);
@@ -2595,7 +2582,6 @@ export default function Home() {
       }
 
       const sidebar = sidebarRef.current;
-      const main = mainRef.current;
       const backdrop = backdropRef.current;
       const animDuration = 260; // ms
       const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -2610,13 +2596,6 @@ export default function Home() {
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
-      }
-
-      if (main) {
-        main.style.transition = `transform ${animDuration}ms ${easing}`;
-        main.style.transform = shouldOpen
-          ? `translate3d(${drawerWidth}px, 0, 0)`
-          : "translate3d(0px, 0, 0)";
       }
 
       if (backdrop) {
@@ -6097,18 +6076,34 @@ export default function Home() {
           <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
-      {/* ─── SIDEBAR (Push-Drawer 1:1: menggeser halaman utama layaknya ChatGPT/Claude/Gemini) ─── */}
+      {/* ─── MOBILE BACKDROP OVERLAY (Tanpa blur agar top header selalu jernih) ── */}
+      <div
+        ref={backdropRef}
+        onClick={(e) => {
+          if (justDraggedRef.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+          clearDragStyles();
+          setSidebarOpen(false);
+        }}
+        className={`fixed inset-0 z-40 bg-black/55 md:hidden cursor-pointer transition-opacity duration-300 ${
+          sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
+        }`}
+        aria-hidden="true"
+      />
+
+      {/* ─── SIDEBAR (Slide Morphing Smooth Drawer, desain asli dengan animasi 0ms bebas lag) ─── */}
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[75vw] max-w-[280px] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[84vw] max-w-[320px] flex-col border-r ${
           isDark
-            ? "border-neutral-800 bg-[#151515] text-zinc-200"
+            ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
         } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform md:static ${
           sidebarOpen
-            ? "translate-x-0 pointer-events-auto md:opacity-100 md:w-72 lg:w-80"
-            : "-translate-x-full pointer-events-none md:translate-x-0 md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "translate-x-0 opacity-100 pointer-events-auto md:w-72 lg:w-80"
+            : "-translate-x-full max-md:opacity-100 pointer-events-none md:translate-x-0 md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem]">
@@ -6710,31 +6705,9 @@ export default function Home() {
 
       {/* ─── MAIN WORKSPACE ───────────────────────────────────────────────── */}
       <main
-        ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden shadow-none max-md:border-l md:border-0 ${
-          isDark
-            ? "max-md:bg-[#0d0d0d] max-md:border-neutral-800/90 md:bg-transparent"
-            : "max-md:bg-[#fafafc] max-md:border-zinc-200/90 md:bg-transparent"
-        } max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
-          sidebarOpen ? "max-md:translate-x-[min(75vw,280px)]" : "max-md:translate-x-0"
-        }`}
+        className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none"
       >
-        {/* Mobile Tap-to-Close Overlay (ikut tergeser bersama main agar panel samping selalu jernih & tidak tertimpa) */}
-        <div
-          ref={backdropRef}
-          onClick={(e) => {
-            if (justDraggedRef.current) return;
-            e.preventDefault();
-            e.stopPropagation();
-            clearDragStyles();
-            setSidebarOpen(false);
-          }}
-          className={`absolute inset-0 z-40 bg-black/35 md:hidden cursor-pointer transition-opacity duration-300 ${
-            sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
-          }`}
-          aria-hidden="true"
-        />
         {/* CodeWorkspace dijaga tetap ter-mount di latar belakang setelah kunjungan pertama agar proses generate PRD / Estafet tidak ter-cancel saat berpindah tab */}
         {activeView === "code" || visitedViewsRef.current.code ? (
           <div className={`relative h-full w-full ${activeView === "code" ? "flex flex-col flex-1 animate-tab-switch" : "hidden"}`}>
