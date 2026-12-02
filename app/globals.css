@@ -639,3 +639,27 @@ video::-webkit-media-controls-panel {
     animation: none !important;
   }
 }
+
+/* ─── Smooth Voice Dictation Halo Ripple ─── */
+@keyframes micHaloRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+.animate-mic-halo {
+  animation: micHaloRipple 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mic-halo {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}

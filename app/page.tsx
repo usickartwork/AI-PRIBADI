@@ -4268,14 +4268,11 @@ export default function Home() {
 
     if (typeof window === "undefined") return;
 
-    const isMobileDevice = /iPhone|iPad|iPod|Android|Mobile/i.test(
-      navigator.userAgent || ""
-    );
     const SpeechRecognitionCtor =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
-    // Di perangkat HP (mobile), langsung gunakan MediaRecorder + Edge STT karena Web Speech API bawaan browser HP sering tidak mengirim hasil onresult
-    if (isMobileDevice || !SpeechRecognitionCtor) {
+    // Jika browser tidak mendukung Web Speech API (mis. Chrome iOS / Firefox), langsung gunakan MediaRecorder + Edge STT
+    if (!SpeechRecognitionCtor) {
       void startFallbackMediaRecorder();
       return;
     }
@@ -4888,36 +4885,44 @@ export default function Home() {
           {/* Right Side: Speech-to-Text + Send / Stop / Voice Assistant */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" data-no-sidebar-swipe>
             {!isStreaming && (
-              <button
-                type="button"
-                onClick={toggleDictation}
-                disabled={isTranscribing && !isDictating}
-                aria-pressed={isDictating}
-                data-no-sidebar-swipe
-                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
-                  isDictating
-                    ? "bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-500/35 animate-pulse"
-                    : isDark
-                    ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70"
-                    : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200"
-                }`}
-                title={
-                  isTranscribing && !isDictating
-                    ? "Mengubah suara menjadi teks..."
-                    : isDictating
-                    ? "Hentikan dikte suara"
-                    : "Dikte suara ke teks (Speech-to-Text)"
-                }
-                aria-label={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks"}
-              >
-                {isTranscribing && !isDictating ? (
-                  <Loader2 className="w-4.5 h-4.5 sm:w-5 sm:h-5 animate-spin" />
-                ) : isDictating ? (
-                  <Square className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
-                ) : (
-                  <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5" strokeWidth={2.1} />
+              <div className="relative flex items-center justify-center shrink-0">
+                {isDictating && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full bg-red-500/45 animate-mic-halo"
+                  />
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={toggleDictation}
+                  disabled={isTranscribing && !isDictating}
+                  aria-pressed={isDictating}
+                  data-no-sidebar-swipe
+                  className={`relative z-10 flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer active:scale-90 disabled:opacity-60 disabled:cursor-wait ${
+                    isDictating
+                      ? "bg-red-500 hover:bg-red-600 text-white shadow-sm shadow-red-500/30 scale-105"
+                      : isDark
+                      ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70"
+                      : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200"
+                  }`}
+                  title={
+                    isTranscribing && !isDictating
+                      ? "Mengubah suara menjadi teks..."
+                      : isDictating
+                      ? "Hentikan dikte suara"
+                      : "Dikte suara ke teks (Speech-to-Text)"
+                  }
+                  aria-label={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks"}
+                >
+                  {isTranscribing && !isDictating ? (
+                    <Loader2 className="w-4.5 h-4.5 sm:w-5 sm:h-5 animate-spin" />
+                  ) : isDictating ? (
+                    <Square className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current transition-transform duration-200 ease-out scale-100" />
+                  ) : (
+                    <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5 transition-transform duration-200 ease-out" strokeWidth={2.1} />
+                  )}
+                </button>
+              </div>
             )}
             {isStreaming ? (
               <button
