@@ -5234,9 +5234,9 @@ export default function Home() {
         {selectedFile && (
           <div className="mb-1 px-0.5 relative inline-flex items-center">
             <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-xs ${
-              isDark ? "bg-zinc-800/90 border-zinc-700/80 text-zinc-100" : "bg-zinc-100 border-zinc-200 text-zinc-900"
+              isDark ? "bg-zinc-800/90 border-zinc-700/80 text-zinc-200" : "bg-zinc-100 border-zinc-200 text-zinc-900"
             }`}>
-              <div className={`p-1 rounded-md ${isDark ? "bg-zinc-700 text-white" : "bg-white text-black shadow-xs"}`}>
+              <div className={`p-1 rounded-md ${isDark ? "bg-zinc-700 text-zinc-200" : "bg-white text-black shadow-xs"}`}>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
@@ -5300,7 +5300,7 @@ export default function Home() {
             }
             rows={1}
             className={`w-full bg-transparent px-1 py-0.5 text-sm sm:text-base outline-none resize-none leading-relaxed ${
-              isDark ? "text-white placeholder-zinc-500" : "text-zinc-900 placeholder-zinc-500 font-normal"
+              isDark ? "text-zinc-300 placeholder-zinc-500" : "text-zinc-900 placeholder-zinc-500 font-normal"
             }`}
             style={{ maxHeight: "120px" }}
           />
@@ -5335,10 +5335,10 @@ export default function Home() {
                 className={`h-9 w-9 sm:h-10 sm:w-10 flex items-center justify-center rounded-full transition cursor-pointer shrink-0 ${
                   showAttachMenu || selectedImage || selectedFile
                     ? isDark
-                      ? "text-white bg-zinc-800 border border-zinc-700 shadow-xs"
+                      ? "text-zinc-200 bg-zinc-800 border border-zinc-700 shadow-xs"
                       : "text-black bg-zinc-200 border border-zinc-300 shadow-xs"
                     : isDark
-                    ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                    ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                     : "text-zinc-500 hover:text-black hover:bg-zinc-100"
                 }`}
                 title="Lampirkan foto atau file"
@@ -5364,7 +5364,7 @@ export default function Home() {
                     transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                     className={`absolute bottom-full left-0 mb-2.5 w-60 sm:w-64 rounded-2xl p-2 space-y-1 shadow-2xl backdrop-blur-2xl border z-40 origin-bottom-left ${
                       isDark
-                        ? "bg-[#18181c]/95 border-zinc-700/80 shadow-black/80 text-zinc-100"
+                        ? "bg-[#18181c]/95 border-zinc-700/80 shadow-black/80 text-zinc-200"
                         : "bg-white/95 border-zinc-200 shadow-zinc-900/20 text-zinc-900"
                     }`}
                   >
@@ -5375,13 +5375,13 @@ export default function Home() {
                         cameraInputRef.current?.click();
                       }}
                       className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition cursor-pointer ${
-                        isDark ? "hover:bg-zinc-800/90 text-zinc-100" : "hover:bg-zinc-100 text-zinc-900"
+                        isDark ? "hover:bg-zinc-800/90 text-zinc-200" : "hover:bg-zinc-100 text-zinc-900"
                       }`}
                     >
                       <span
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition ${
                           isDark
-                            ? "bg-zinc-800/80 border-zinc-700/70 text-zinc-200 group-hover:bg-zinc-700/80 group-hover:text-white"
+                            ? "bg-zinc-800/80 border-zinc-700/70 text-zinc-300 group-hover:bg-zinc-700/80 group-hover:text-zinc-100"
                             : "bg-zinc-100 border-zinc-200/80 text-zinc-700 group-hover:bg-zinc-200/80 group-hover:text-black"
                         }`}
                       >
@@ -5404,13 +5404,13 @@ export default function Home() {
                         fileInputRef.current?.click();
                       }}
                       className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition cursor-pointer ${
-                        isDark ? "hover:bg-zinc-800/90 text-zinc-100" : "hover:bg-zinc-100 text-zinc-900"
+                        isDark ? "hover:bg-zinc-800/90 text-zinc-200" : "hover:bg-zinc-100 text-zinc-900"
                       }`}
                     >
                       <span
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition ${
                           isDark
-                            ? "bg-zinc-800/80 border-zinc-700/70 text-zinc-200 group-hover:bg-zinc-700/80 group-hover:text-white"
+                            ? "bg-zinc-800/80 border-zinc-700/70 text-zinc-300 group-hover:bg-zinc-700/80 group-hover:text-zinc-100"
                             : "bg-zinc-100 border-zinc-200/80 text-zinc-700 group-hover:bg-zinc-200/80 group-hover:text-black"
                         }`}
                       >
@@ -5462,7 +5462,7 @@ export default function Home() {
               align="start"
               className={`min-w-0 max-w-[125px] sm:max-w-[230px] shrink ${
                 isDark
-                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 ring-zinc-700/60 text-zinc-200 hover:text-white data-[state=open]:bg-zinc-700/80"
+                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 ring-zinc-700/60 text-zinc-300 hover:text-zinc-200 data-[state=open]:bg-zinc-700/80"
                   : "bg-zinc-100 hover:bg-zinc-200/80 ring-zinc-200 text-zinc-800 hover:text-black data-[state=open]:bg-zinc-200/80"
               }`}
             />
@@ -6452,7 +6452,7 @@ export default function Home() {
                         className={`group relative flex items-center justify-between rounded-xl px-3 md:px-3 py-2 md:py-1.5 text-[15.5px] leading-snug md:text-[15px] cursor-pointer transition select-none ${
                           isActive
                             ? (isDark
-                                ? "bg-zinc-800/90 text-white font-semibold"
+                                ? "bg-zinc-800/90 text-zinc-200 font-semibold"
                                 : "bg-zinc-100 text-black font-semibold")
                             : (isDark
                                 ? "hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200"
@@ -6464,7 +6464,7 @@ export default function Home() {
                             {sess.pinned && (
                               <span title="Chat disematkan" className="inline-flex shrink-0">
                                 <svg
-                                  className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-zinc-200" : "text-zinc-800"}`}
+                                  className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-zinc-300" : "text-zinc-800"}`}
                                   viewBox="0 0 24 24"
                                   fill="currentColor"
                                 >
@@ -6474,8 +6474,8 @@ export default function Home() {
                             )}
                             <p className={`truncate ${
                               isActive
-                                ? (isDark ? "text-white font-semibold" : "text-black font-semibold")
-                                : (isDark ? "text-zinc-300 group-hover:text-white" : "text-zinc-800 group-hover:text-black font-medium")
+                                ? (isDark ? "text-zinc-200 font-semibold" : "text-black font-semibold")
+                                : (isDark ? "text-zinc-300 group-hover:text-zinc-200" : "text-zinc-800 group-hover:text-black font-medium")
                             }`}>
                               {sess.title || "Percakapan"}
                             </p>
@@ -6992,7 +6992,7 @@ export default function Home() {
           <div className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch">
             {/* Top App Bar (Normal flex flow di atas scroll container, nol blur & nol overlap) */}
             <header className={`relative shrink-0 w-full z-20 flex items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-2 bg-transparent ${
-              isDark ? "text-white" : "text-zinc-900"
+              isDark ? "text-zinc-300" : "text-zinc-900"
             }`}>
               <div className="flex items-center gap-2.5">
                 {/* 3-line hamburger menu button on the LEFT (tajam, solid, tanpa blur/bayangan kabur) */}
@@ -7000,7 +7000,7 @@ export default function Home() {
                   onClick={() => setSidebarOpen((prev) => !prev)}
                   className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
                       : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                   }`}
                   title="Menu Panel"
@@ -7035,7 +7035,7 @@ export default function Home() {
                     }}
                     className={`flex h-11 sm:h-12 px-3.5 sm:px-4 items-center justify-center gap-1.5 rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
                         : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                     }`}
                     title="Bagikan Project (Share)"
@@ -7054,7 +7054,7 @@ export default function Home() {
                     onClick={newChat}
                     className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
                         : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                     }`}
                     title="New Chat"
@@ -7076,10 +7076,10 @@ export default function Home() {
                   className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
                     isTemporaryChat
                       ? isDark
-                        ? "bg-white text-black hover:bg-zinc-200 border border-white"
+                        ? "bg-zinc-200 text-black hover:bg-zinc-300 border border-zinc-200"
                         : "bg-black text-white hover:bg-zinc-800 border border-black"
                       : isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
                       : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                   }`}
                 >
@@ -7137,7 +7137,7 @@ export default function Home() {
             {isTemporaryChat && messages.length > 0 && (
               <div className="flex justify-center pt-1 pb-1 animate-in fade-in-0 duration-200 select-none text-center">
                 <p className={`text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                  <strong className={`font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                  <strong className={`font-bold ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
                     Obrolan Sementara
                   </strong>
                   {" · "}
@@ -7145,7 +7145,7 @@ export default function Home() {
                     type="button"
                     onClick={toggleTemporaryChat}
                     className={`underline underline-offset-2 font-semibold cursor-pointer ${
-                      isDark ? "text-zinc-200 hover:text-white" : "text-zinc-800 hover:text-black"
+                      isDark ? "text-zinc-300 hover:text-zinc-200" : "text-zinc-800 hover:text-black"
                     }`}
                   >
                     Tutup
@@ -7168,7 +7168,7 @@ export default function Home() {
                     className="hover:scale-105 transition-transform select-none"
                   />
                 </div>
-                <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+                <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
                   Obrolan Sementara
                 </p>
                 <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
@@ -7197,7 +7197,7 @@ export default function Home() {
 
                   {/* ─── MOBILE ONLY (sm:hidden): Salam Waktu Standar ─── */}
                   <div className="block sm:hidden select-none w-full">
-                    <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
                       {mobileGreetingTitle}
                     </h1>
                     <p className={`mt-1.5 mb-2 text-sm font-medium max-w-md px-2 mx-auto select-none min-h-[2.25rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
@@ -7207,7 +7207,7 @@ export default function Home() {
 
                   {/* ─── DESKTOP ONLY (hidden sm:block): 10 Variasi Bergulir ─── */}
                   <div className="hidden sm:block select-none w-full">
-                    <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-white" : "text-zinc-900"}`}>
+                    <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
                       {desktopHero.title}
                     </h1>
                     <p className={`mt-1.5 mb-2 sm:text-base font-medium max-w-md px-2 mx-auto select-none min-h-[1.75rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
@@ -7232,8 +7232,8 @@ export default function Home() {
                       <div
                         className={`relative w-fit max-w-full rounded-[22px] px-4 py-2.5 sm:py-3 text-[14px] sm:text-[14.5px] ${
                           isDark
-                            ? "bg-zinc-800 border border-zinc-700/80 text-white shadow-sm font-normal"
-                            : "bg-zinc-900 border border-zinc-800 text-white shadow-sm font-normal"
+                            ? "bg-zinc-800 border border-zinc-700/80 text-zinc-300 shadow-sm font-normal"
+                            : "bg-zinc-900 border border-zinc-800 text-zinc-200 shadow-sm font-normal"
                         }`}
                       >
                         {msg.image && (
@@ -7248,7 +7248,7 @@ export default function Home() {
                           </div>
                         )}
                         {msg.fileName && (
-                          <div className="mb-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-white/10 border border-white/15 text-white shadow-xs">
+                          <div className="mb-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-white/10 border border-white/15 text-zinc-200 shadow-xs">
                             <svg className="w-4 h-4 shrink-0 text-zinc-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
@@ -7272,7 +7272,7 @@ export default function Home() {
                               rows={Math.min(8, Math.max(2, editingContent.split("\n").length))}
                               className={`w-full rounded-xl p-2.5 text-[14px] leading-relaxed resize-none border focus:outline-none focus:ring-1 transition ${
                                 isDark
-                                  ? "bg-[#18181c] border-zinc-700/80 text-white placeholder-zinc-500 focus:ring-white/40"
+                                  ? "bg-[#18181c] border-zinc-700/80 text-zinc-300 placeholder-zinc-500 focus:ring-white/40"
                                   : "bg-white border-zinc-300 text-zinc-900 placeholder-zinc-400 focus:ring-black/30"
                               }`}
                               placeholder="Edit pesan Anda..."
@@ -7284,7 +7284,7 @@ export default function Home() {
                                 onClick={handleCancelEdit}
                                 className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
                                   isDark
-                                    ? "text-zinc-400 hover:text-white hover:bg-white/10"
+                                    ? "text-zinc-400 hover:text-zinc-200 hover:bg-white/10"
                                     : "text-zinc-600 hover:text-black hover:bg-black/10"
                                 }`}
                               >
@@ -7324,7 +7324,7 @@ export default function Home() {
                               isStreaming ? "opacity-35 cursor-not-allowed" : ""
                             } ${
                               isDark
-                                ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                 : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                             }`}
                           >
@@ -7344,7 +7344,7 @@ export default function Home() {
                               isStreaming ? "opacity-35 cursor-not-allowed" : ""
                             } ${
                               isDark
-                                ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                 : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                             }`}
                           >
@@ -7415,7 +7415,7 @@ export default function Home() {
                         <div className="relative">
                           <MarkdownMessage content={msg.content} isDark={isDark} />
                           {isStreaming && msg.content && msg.id === messages[messages.length - 1]?.id && (
-                            <span className={`inline-block w-1.5 h-4 ml-1 align-middle animate-pulse rounded-xs ${isDark ? "bg-white" : "bg-black"}`} />
+                            <span className={`inline-block w-1.5 h-4 ml-1 align-middle animate-pulse rounded-xs ${isDark ? "bg-zinc-300" : "bg-black"}`} />
                           )}
                         </div>
 
@@ -7464,13 +7464,13 @@ export default function Home() {
                                     }`}
                                   >
                                     <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold ${
-                                      isDark ? "bg-white text-black" : "bg-black text-white"
+                                      isDark ? "bg-zinc-200 text-black" : "bg-black text-white"
                                     }`}>
                                       {idx + 1}
                                     </span>
                                     <div className="truncate">
                                       <p className={`truncate font-semibold text-[11.5px] sm:text-[12px] transition ${
-                                        isDark ? "group-hover:text-white" : "text-black group-hover:text-black"
+                                        isDark ? "text-zinc-300 group-hover:text-zinc-200" : "text-black group-hover:text-black"
                                       }`}>
                                         {src.title || domain}
                                       </p>
@@ -7494,10 +7494,10 @@ export default function Home() {
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 copiedId === msg.id
                                   ? isDark
-                                    ? "text-white bg-white/10"
+                                    ? "text-zinc-200 bg-white/10"
                                     : "text-black bg-black/10"
                                   : isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                               }`}
                             >
@@ -7521,10 +7521,10 @@ export default function Home() {
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 speakingMessageId === msg.id
                                   ? isDark
-                                    ? "text-white bg-white/15 animate-pulse"
+                                    ? "text-zinc-200 bg-white/15 animate-pulse"
                                     : "text-black bg-black/10 animate-pulse"
                                   : isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                               }`}
                             >
@@ -7543,10 +7543,10 @@ export default function Home() {
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 messageFeedback[msg.id] === "like"
                                   ? isDark
-                                    ? "text-white bg-white/15"
+                                    ? "text-zinc-200 bg-white/15"
                                     : "text-black bg-black/10"
                                   : isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                               }`}
                             >
@@ -7574,10 +7574,10 @@ export default function Home() {
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 messageFeedback[msg.id] === "dislike"
                                   ? isDark
-                                    ? "text-white bg-white/15"
+                                    ? "text-zinc-200 bg-white/15"
                                     : "text-black bg-black/10"
                                   : isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/80"
                               }`}
                             >
@@ -7607,7 +7607,7 @@ export default function Home() {
                                 isStreaming ? "opacity-35 cursor-not-allowed" : ""
                               } ${
                                 isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/70"
                               }`}
                             >
@@ -7627,7 +7627,7 @@ export default function Home() {
                                 isStreaming ? "opacity-35 cursor-not-allowed" : ""
                               } ${
                                 isDark
-                                  ? "text-zinc-400 hover:text-white hover:bg-zinc-800/80"
+                                  ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80"
                                   : "text-zinc-500 hover:text-black hover:bg-zinc-200/70"
                               }`}
                             >

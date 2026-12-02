@@ -209,16 +209,16 @@ function sanitizeMarkdown(text: string): string {
 }
 
 export function MarkdownMessage({ content, isDark = false }: MarkdownMessageProps) {
-  const textClr = isDark ? "text-zinc-200" : "text-zinc-900";
-  const headingClr = isDark ? "text-white" : "text-black";
-  const subHeadingClr = isDark ? "text-zinc-100" : "text-zinc-900";
+  const textClr = isDark ? "text-zinc-300" : "text-zinc-900";
+  const headingClr = isDark ? "text-zinc-200" : "text-black";
+  const subHeadingClr = isDark ? "text-zinc-200" : "text-zinc-900";
   const borderClr = isDark ? "border-zinc-800" : "border-zinc-200";
   const codeInlineClr = isDark
-    ? "bg-zinc-800/80 text-zinc-100 border-zinc-700/60"
+    ? "bg-zinc-800/80 text-zinc-200 border-zinc-700/60"
     : "bg-zinc-200/70 text-zinc-900 border-zinc-300";
 
-  const inlineTextColor = isDark ? "#f4f4f5" : "#09090b";
-  const inlineHeadingColor = isDark ? "#ffffff" : "#000000";
+  const inlineTextColor = isDark ? "#d4d4d8" : "#09090b";
+  const inlineHeadingColor = isDark ? "#e4e4e7" : "#000000";
 
   const processedContent = sanitizeMarkdown(content);
 
@@ -275,7 +275,7 @@ export function MarkdownMessage({ content, isDark = false }: MarkdownMessageProp
             </div>
           ),
           thead: ({ children }) => (
-            <thead className={`font-bold ${isDark ? "bg-zinc-800 text-zinc-100" : "bg-zinc-100 text-black"}`}>
+            <thead className={`font-bold ${isDark ? "bg-zinc-800 text-zinc-200" : "bg-zinc-100 text-black"}`}>
               {children}
             </thead>
           ),
