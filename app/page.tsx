@@ -2191,7 +2191,10 @@ export default function Home() {
   const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
+  const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sidebarOpenRef = useRef<boolean>(sidebarOpen);
   const justDraggedRef = useRef<boolean>(false);
+  sidebarOpenRef.current = sidebarOpen;
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
 
   const handleCameraUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2399,12 +2402,23 @@ export default function Home() {
     let prevSampleTime = 0;
     let isTracking = false;
     let isDragging = false;
-    let resetTimerId: ReturnType<typeof setTimeout> | null = null;
 
     const getDrawerWidth = () => {
       if (typeof window === "undefined") return 300;
       const measured = sidebarRef.current?.offsetWidth || 0;
       return measured > 100 ? measured : Math.min(window.innerWidth * 0.78, 300);
+    };
+
+    const getLiveMainOffsetX = (fallback: number) => {
+      try {
+        if (mainRef.current && typeof DOMMatrix !== "undefined") {
+          const tf = getComputedStyle(mainRef.current).transform;
+          if (tf && tf !== "none") {
+            return new DOMMatrix(tf).m41;
+          }
+        }
+      } catch {}
+      return fallback;
     };
 
     const beginDragStyles = () => {
@@ -2467,11 +2481,10 @@ export default function Home() {
         return;
       }
 
-      if (resetTimerId) {
-        clearTimeout(resetTimerId);
-        resetTimerId = null;
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
       }
-      isSnapAnimatingRef.current = false;
 
       const touch = e.touches[0];
       const now = performance.now();
@@ -2492,6 +2505,7 @@ export default function Home() {
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
       if (hasActiveSelection) {
         if (isDragging) {
+          isSnapAnimatingRef.current = false;
           clearDragStyles();
         }
         isTracking = false;
@@ -2505,6 +2519,7 @@ export default function Home() {
       const touch = e.touches[0];
       const deltaX = touch.clientX - touchStartX;
       const deltaY = Math.abs(touch.clientY - touchStartY);
+      const isCurrentlyOpen = sidebarOpenRef.current;
 
       if (!isDragging) {
         const dist = Math.hypot(deltaX, deltaY);
@@ -2516,17 +2531,32 @@ export default function Home() {
         }
 
         activeDrawerWidth = getDrawerWidth();
-        if (!sidebarOpen && deltaX > 6) {
+        const wasAnimating = isSnapAnimatingRef.current;
+        const fallbackOffset = isCurrentlyOpen ? activeDrawerWidth : 0;
+        const liveOffset = wasAnimating ? getLiveMainOffsetX(fallbackOffset) : fallbackOffset;
+
+        if (wasAnimating && Math.abs(deltaX) > 6) {
           isDragging = true;
+          isSnapAnimatingRef.current = false;
+          dragStartClientX = touch.clientX;
+          dragStartOffset = Math.max(0, Math.min(liveOffset, activeDrawerWidth));
+          beginDragStyles();
+          applyDragPositions(dragStartOffset, activeDrawerWidth);
+        } else if (!isCurrentlyOpen && deltaX > 6) {
+          isDragging = true;
+          isSnapAnimatingRef.current = false;
           dragStartClientX = touch.clientX;
           dragStartOffset = 0;
           beginDragStyles();
-        } else if (sidebarOpen && deltaX < -6) {
+          applyDragPositions(0, activeDrawerWidth);
+        } else if (isCurrentlyOpen && deltaX < -6) {
           isDragging = true;
+          isSnapAnimatingRef.current = false;
           dragStartClientX = touch.clientX;
           dragStartOffset = activeDrawerWidth;
           beginDragStyles();
-        } else if (!sidebarOpen && deltaX < -15) {
+          applyDragPositions(activeDrawerWidth, activeDrawerWidth);
+        } else if (!isCurrentlyOpen && deltaX < -15) {
           isTracking = false;
           return;
         } else {
@@ -2570,6 +2600,7 @@ export default function Home() {
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
       if (hasActiveSelection) {
+        isSnapAnimatingRef.current = false;
         clearDragStyles();
         return;
       }
@@ -2587,7 +2618,7 @@ export default function Home() {
       const dt = Math.max(12, now - prevSampleTime);
       const instantVelocityX = (touch.clientX - prevSampleX) / dt; // px/ms
 
-      let shouldOpen = sidebarOpen;
+      let shouldOpen = sidebarOpenRef.current;
       if (Math.abs(instantVelocityX) > 0.28) {
         shouldOpen = instantVelocityX > 0;
       } else {
@@ -2626,10 +2657,12 @@ export default function Home() {
         backdrop.style.visibility = "visible";
       }
 
+      sidebarOpenRef.current = shouldOpen;
       setSidebarOpen(shouldOpen);
 
-      if (resetTimerId) clearTimeout(resetTimerId);
-      resetTimerId = setTimeout(() => {
+      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
+      snapResetTimerRef.current = setTimeout(() => {
+        snapResetTimerRef.current = null;
         isSnapAnimatingRef.current = false;
         clearDragStyles();
       }, animDuration + 30);
@@ -2647,9 +2680,8 @@ export default function Home() {
       document.removeEventListener("touchend", handleTouchEnd);
       document.removeEventListener("touchcancel", handleTouchEnd);
       document.removeEventListener("selectionchange", handleSelectionChange);
-      if (resetTimerId) clearTimeout(resetTimerId);
     };
-  }, [user, sidebarOpen, settingsOpen, activeView, clearDragStyles]);
+  }, [user, settingsOpen, activeView, clearDragStyles]);
 
   // Load models from API
   useEffect(() => {
@@ -6101,7 +6133,7 @@ export default function Home() {
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[78vw] max-w-[300px] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[78vw] max-w-[300px] flex-col border-r ${
           isDark
             ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
@@ -6712,7 +6744,7 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
+        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
           sidebarOpen ? "max-md:translate-x-[min(78vw,300px)]" : "max-md:translate-x-0"
         }`}
       >
@@ -6723,6 +6755,11 @@ export default function Home() {
             if (justDraggedRef.current) return;
             e.preventDefault();
             e.stopPropagation();
+            if (snapResetTimerRef.current) {
+              clearTimeout(snapResetTimerRef.current);
+              snapResetTimerRef.current = null;
+            }
+            isSnapAnimatingRef.current = false;
             clearDragStyles();
             setSidebarOpen(false);
           }}
