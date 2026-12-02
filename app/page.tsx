@@ -7360,71 +7360,88 @@ export default function Home() {
             )}
 
             {/* ─── HERO / EMPTY STATE (Animated Avatar without Box, Centered) ─── */}
-            {messages.length === 0 && (isTemporaryChat ? (
-              <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-5 sm:translate-y-6 md:translate-y-7 px-4">
-                <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
-                  <Avatar
-                    size="md"
-                    shape="circle"
-                    blinking={false}
-                    lookAround={false}
-                    isDark={isDark}
-                    color="theme"
-                    cowboyHat={true}
-                    sunglasses={true}
-                    hideEyes={true}
-                    className="hover:scale-105 transition-transform select-none"
-                  />
-                </div>
-                <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                  Obrolan Sementara
-                </p>
-                <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                  Obrolan tidak disimpan dan langsung hilang saat ditutup.
-                </p>
-              </div>
-            ) : (() => {
-              const desktopHero = getHeroGreeting(heroGreetingIndex, chatAccountName);
-              const mobileGreetingTitle = `${getTimeGreeting()}, ${chatAccountName}`;
-              const mobileGreetingSubtitle = "What would you like to build or explore today?";
-
-              return (
-                <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-2xl mx-auto my-auto translate-y-5 sm:translate-y-6 md:translate-y-7">
-                  
-                  {/* Usick One Animated Avatar Icon (Pure White in Dark Mode, Obsidian in Light Mode) */}
-                  <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
-                    <Avatar
-                      size="md"
-                      shape="circle"
-                      blinking={true}
-                      isDark={isDark}
-                      color="theme"
-                      className="hover:scale-105 transition-transform select-none"
-                    />
-                  </div>
-
-                  {/* ─── MOBILE ONLY (sm:hidden): Salam Waktu Standar ─── */}
-                  <div className="block sm:hidden select-none w-full">
-                    <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                      {mobileGreetingTitle}
-                    </h1>
-                    <p className={`mt-1.5 mb-2 text-sm font-medium max-w-md px-2 mx-auto select-none min-h-[2.25rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                      <TypewriterText text={mobileGreetingSubtitle} speed={36} delay={800} enabled={!isInitializing} />
+            {messages.length === 0 && (
+              <AnimatePresence mode="wait" initial={false}>
+                {isTemporaryChat ? (
+                  <motion.div
+                    key="hero-temporary"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2, ease: "easeInOut" }}
+                    className="flex flex-col items-center justify-center text-center select-none py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-5 sm:translate-y-6 md:translate-y-7 px-4"
+                  >
+                    <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
+                      <Avatar
+                        size="md"
+                        shape="circle"
+                        blinking={false}
+                        lookAround={false}
+                        isDark={isDark}
+                        color="theme"
+                        cowboyHat={true}
+                        sunglasses={true}
+                        hideEyes={true}
+                        className="hover:scale-105 transition-transform select-none"
+                      />
+                    </div>
+                    <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                      Obrolan Sementara
                     </p>
-                  </div>
-
-                  {/* ─── DESKTOP ONLY (hidden sm:block): 10 Variasi Bergulir ─── */}
-                  <div className="hidden sm:block select-none w-full">
-                    <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
-                      {desktopHero.title}
-                    </h1>
-                    <p className={`mt-1.5 mb-2 sm:text-base font-medium max-w-md px-2 mx-auto select-none min-h-[1.75rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                      <TypewriterText text={desktopHero.subtitle} speed={36} delay={800} enabled={!isInitializing} />
+                    <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                      Obrolan tidak disimpan dan langsung hilang saat ditutup.
                     </p>
-                  </div>
-                </div>
-              );
-            })())}
+                  </motion.div>
+                ) : (() => {
+                  const desktopHero = getHeroGreeting(heroGreetingIndex, chatAccountName);
+                  const mobileGreetingTitle = `${getTimeGreeting()}, ${chatAccountName}`;
+                  const mobileGreetingSubtitle = "What would you like to build or explore today?";
+
+                  return (
+                    <motion.div
+                      key="hero-standard"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2, ease: "easeInOut" }}
+                      className="flex flex-col items-center justify-center text-center select-none py-2 sm:py-4 w-full max-w-2xl mx-auto my-auto translate-y-5 sm:translate-y-6 md:translate-y-7"
+                    >
+                      {/* Usick One Animated Avatar Icon (Pure White in Dark Mode, Obsidian in Light Mode) */}
+                      <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
+                        <Avatar
+                          size="md"
+                          shape="circle"
+                          blinking={true}
+                          isDark={isDark}
+                          color="theme"
+                          className="hover:scale-105 transition-transform select-none"
+                        />
+                      </div>
+
+                      {/* ─── MOBILE ONLY (sm:hidden): Salam Waktu Standar ─── */}
+                      <div className="block sm:hidden select-none w-full">
+                        <h1 className={`text-2xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                          {mobileGreetingTitle}
+                        </h1>
+                        <p className={`mt-1.5 mb-2 text-sm font-medium max-w-md px-2 mx-auto select-none min-h-[2.25rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                          <TypewriterText text={mobileGreetingSubtitle} speed={36} delay={800} enabled={!isInitializing} />
+                        </p>
+                      </div>
+
+                      {/* ─── DESKTOP ONLY (hidden sm:block): 10 Variasi Bergulir ─── */}
+                      <div className="hidden sm:block select-none w-full">
+                        <h1 className={`sm:text-4xl font-extrabold tracking-tight select-none ${isDark ? "text-zinc-300" : "text-zinc-900"}`}>
+                          {desktopHero.title}
+                        </h1>
+                        <p className={`mt-1.5 mb-2 sm:text-base font-medium max-w-md px-2 mx-auto select-none min-h-[1.75rem] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                          <TypewriterText text={desktopHero.subtitle} speed={36} delay={800} enabled={!isInitializing} />
+                        </p>
+                      </div>
+                    </motion.div>
+                  );
+                })()}
+              </AnimatePresence>
+            )}
 
             {/* ─── ACTIVE CHAT MESSAGES ─────────────────────────────────────── */}
             {messages.map((msg) => {
