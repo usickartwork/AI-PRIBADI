@@ -4603,10 +4603,10 @@ export default function Home() {
   const halamanSubTabsBar =
     gameFaithInLainnya.length === 2 ? (
       <div
-        className={`inline-flex items-center p-0.5 sm:p-1 rounded-full backdrop-blur-md border shadow-sm ${
+        className={`inline-flex items-center p-0.5 sm:p-1 rounded-full border shadow-sm ${
           isDark
-            ? "bg-zinc-900/80 border-white/10 shadow-black/40"
-            : "bg-white/80 border-black/10 shadow-zinc-900/10"
+            ? "bg-zinc-900 border-white/10 shadow-black/40"
+            : "bg-white border-black/10 shadow-zinc-900/10"
         }`}
       >
         {gameFaithInLainnya.map((subId) => (
@@ -5861,13 +5861,13 @@ export default function Home() {
               isDark ? "text-white" : "text-zinc-900"
             }`}>
               <div className="flex items-center gap-2 pointer-events-auto">
-                {/* 3-line hamburger menu button on the LEFT (liquid glass circle) */}
+                {/* 3-line hamburger menu button on the LEFT (crisp circle, tanpa blur) */}
                 <button
                   onClick={() => setSidebarOpen((prev) => !prev)}
-                  className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                   }`}
                   title="Menu Panel"
                   aria-label="Menu Panel"
@@ -5899,10 +5899,10 @@ export default function Home() {
                       setSharingSession(cur);
                       setShowShareModal(true);
                     }}
-                    className={`flex h-10 sm:h-11 px-3 sm:px-3.5 items-center justify-center gap-1.5 rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-10 sm:h-11 px-3 sm:px-3.5 items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                        : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                        : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                     }`}
                     title="Bagikan Project (Share)"
                     aria-label="Bagikan Project"
@@ -5914,14 +5914,14 @@ export default function Home() {
                   </button>
                 )}
 
-                {/* Only show the Plus (New Chat) button when there is chat content (liquid glass circle) */}
+                {/* Only show the Plus (New Chat) button when there is chat content (crisp circle, tanpa blur) */}
                 {messages.length > 0 && (
                   <button
                     onClick={newChat}
-                    className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                        : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                        : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                     }`}
                     title="New Chat"
                     aria-label="New Chat"
@@ -5934,7 +5934,7 @@ export default function Home() {
               </div>
             </header>
 
-            {/* Top fade: gradasi ke transparan murni menggunakan mask-image (tanpa warna hitam/putih) */}
+            {/* Bottom-only fade above prompt input (tanpa top fade/blur di bagian atas) */}
                 {/* ─── SCROLLABLE CHAT CONTENT ─── */}
                 <div
                   ref={scrollContainerRef}
@@ -5943,9 +5943,9 @@ export default function Home() {
             messages.length > 0
               ? {
                   maskImage:
-                    "linear-gradient(to bottom, transparent 0%, black 2.75rem, black calc(100% - 2.5rem), transparent 100%)",
+                    "linear-gradient(to bottom, black 0%, black calc(100% - 2.5rem), transparent 100%)",
                   WebkitMaskImage:
-                    "linear-gradient(to bottom, transparent 0%, black 2.75rem, black calc(100% - 2.5rem), transparent 100%)",
+                    "linear-gradient(to bottom, black 0%, black calc(100% - 2.5rem), transparent 100%)",
                 }
               : undefined
           }
@@ -6532,7 +6532,7 @@ export default function Home() {
         >
           {/* Top Navigation Bar */}
           <header className={`flex items-center justify-between px-4 sm:px-6 md:px-8 py-3.5 border-b shrink-0 ${
-            isDark ? "border-zinc-800/80 bg-[#121215]/90 backdrop-blur-md" : "border-zinc-200/80 bg-[#fafafc]/90 backdrop-blur-md"
+            isDark ? "border-zinc-800/80 bg-[#121215]" : "border-zinc-200/80 bg-[#fafafc]"
           }`}>
             <div className="flex items-center gap-3">
               {/* Custom Bespoke Gear Icon (tanpa kotakan di belakang) */}

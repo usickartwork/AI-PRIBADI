@@ -289,10 +289,10 @@ export function ImageWorkspace({
           {onTogglePanel && (
             <button
               onClick={onTogglePanel}
-              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                 isDark
-                  ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                  : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                  : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
               }`}
               title="Menu Panel"
               aria-label="Menu Panel"

@@ -5427,10 +5427,10 @@ export function MusicWorkspace({
                 <button
                   onClick={onTogglePanel}
                   title="Menu Panel"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black"
                   }`}
                 >
                   <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5442,7 +5442,7 @@ export function MusicWorkspace({
               <span className="font-extrabold text-sm sm:text-base tracking-tight truncate">Music One</span>
             </div>
 
-            {/* Right: Bespoke Liquid-Glass Controls with Radio Broadcast Button & Popover Options */}
+            {/* Right: Crisp Controls with Radio Broadcast Button & Popover Options */}
             <div className="flex items-center gap-2.5 shrink-0 relative" ref={radioMenuRef}>
               {/* Radio Broadcast Button in Top Right */}
               <button
@@ -5451,7 +5451,7 @@ export function MusicWorkspace({
                 title="Siaran Radio Populer 24/7"
                 aria-label="Siaran Radio Populer 24/7"
                 aria-expanded={isRadioMenuOpen}
-                className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                   isRadioMenuOpen
                     ? isDark
                       ? "bg-white text-black border border-white shadow-md shadow-white/10"
@@ -5461,8 +5461,8 @@ export function MusicWorkspace({
                       ? "bg-zinc-800 text-white border border-white/20 shadow-sm"
                       : "bg-zinc-200 text-black border border-black/15 shadow-sm"
                     : isDark
-                    ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                    : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                    ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                    : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                 }`}
               >
                 <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5483,10 +5483,10 @@ export function MusicWorkspace({
                   onClick={() => setShowLyrics(false)}
                   title="Tutup Lirik"
                   aria-label="Tutup Lirik"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                   }`}
                 >
                   <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5499,10 +5499,10 @@ export function MusicWorkspace({
                   onClick={closeAlbumDetail}
                   title="Kembali"
                   aria-label="Kembali"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                   }`}
                 >
                   <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5515,10 +5515,10 @@ export function MusicWorkspace({
                   onClick={closeArtistProfile}
                   title="Kembali"
                   aria-label="Kembali"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                   }`}
                 >
                   <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5540,14 +5540,14 @@ export function MusicWorkspace({
                   }}
                   title={desktopRightPanelMode === "library" ? "Tutup Koleksi Kamu" : "Koleksi Kamu"}
                   aria-label="Koleksi Kamu"
-                  className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     desktopRightPanelMode === "library"
                       ? isDark
                         ? "bg-white text-black hover:bg-zinc-200 shadow-white/10"
                         : "bg-black text-white hover:bg-zinc-800 shadow-black/10"
                       : isDark
-                      ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                      : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
                   }`}
                 >
                   <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -5575,7 +5575,7 @@ export function MusicWorkspace({
                   }}
                   title="Kembali ke Musik"
                   aria-label="Kembali ke Musik"
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                     isDark
                       ? "bg-white text-black hover:bg-zinc-200 shadow-white/10"
                       : "bg-black text-white hover:bg-zinc-800 shadow-black/10"
@@ -6021,20 +6021,9 @@ export function MusicWorkspace({
                   {/* ─── 24/7 LIVE RADIO SHOWCASE (Zero API Rate Limit) ─── */}
                   <div className="space-y-3.5 pt-1">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="relative flex h-2.5 w-2.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-zinc-400 opacity-50" />
-                          <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isDark ? "bg-white" : "bg-black"}`} />
-                        </span>
-                        <h3 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
-                          Radio Siaran Populer 24/7
-                        </h3>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                          isDark ? "bg-white/10 text-zinc-200 border border-white/15" : "bg-zinc-100 text-zinc-800 border border-zinc-200"
-                        }`}>
-                          Live
-                        </span>
-                      </div>
+                      <h3 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+                        Radio Siaran Populer 24/7
+                      </h3>
                     </div>
 
                     {/* Quick Radio Station Cards Grid (2 cols mobile, 3 cols desktop) */}
@@ -6401,8 +6390,8 @@ export function MusicWorkspace({
                             setSubTab("home");
                           }
                         }}
-                        className={`p-2 rounded-full backdrop-blur-md transition cursor-pointer shrink-0 ${
-                          isDark ? "bg-black/40 hover:bg-black/60 text-white" : "bg-white/80 hover:bg-white text-black shadow-sm"
+                        className={`p-2 rounded-full transition cursor-pointer shrink-0 ${
+                          isDark ? "bg-zinc-900 hover:bg-zinc-800 text-white" : "bg-white hover:bg-zinc-100 text-black shadow-sm"
                         }`}
                         title={typeof window !== "undefined" && window.innerWidth >= 640 ? "Kembali ke Beranda" : "Kembali"}
                         aria-label="Kembali"
@@ -6643,8 +6632,8 @@ export function MusicWorkspace({
                             setSubTab("home");
                           }
                         }}
-                        className={`p-2 rounded-full backdrop-blur-md transition cursor-pointer shrink-0 ${
-                          isDark ? "bg-black/40 hover:bg-black/60 text-white" : "bg-white/80 hover:bg-white text-black shadow-sm"
+                        className={`p-2 rounded-full transition cursor-pointer shrink-0 ${
+                          isDark ? "bg-zinc-900 hover:bg-zinc-800 text-white" : "bg-white hover:bg-zinc-100 text-black shadow-sm"
                         }`}
                         title={typeof window !== "undefined" && window.innerWidth >= 640 ? "Kembali ke Beranda" : "Kembali"}
                         aria-label="Kembali"

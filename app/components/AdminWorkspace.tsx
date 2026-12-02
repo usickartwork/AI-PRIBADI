@@ -636,8 +636,8 @@ export function AdminWorkspace({ isDark = true, onClose, onTogglePanel, onOpenAv
       {/* ─── TOP BAR ──────────────────────────────────────────────────────── */}
       <header
         className={`px-4 sm:px-6 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))] border-b shrink-0 flex items-center justify-between gap-3 ${
-          isDark ? "bg-zinc-950/80 border-white/10" : "bg-white/80 border-black/10"
-        } backdrop-blur-md`}
+          isDark ? "bg-zinc-950 border-white/10" : "bg-white border-black/10"
+        }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           {onTogglePanel && (

@@ -1546,7 +1546,7 @@ export function NotebookWorkspace({
     <div className="flex-1 flex flex-col h-full w-full overflow-hidden animate-in fade-in-0 duration-150">
       {/* Top Bar Halaman Semua File */}
       <div
-        className={`px-4 sm:px-8 py-3.5 border-b flex items-center justify-between shrink-0 gap-3 backdrop-blur-md ${
+        className={`px-4 sm:px-8 py-3.5 border-b flex items-center justify-between shrink-0 gap-3 ${
           isDark ? "border-white/10 bg-transparent" : "border-black/10 bg-transparent"
         }`}
       >
@@ -1727,7 +1727,7 @@ export function NotebookWorkspace({
     <div className="flex-1 flex flex-col h-full w-full overflow-hidden animate-in fade-in-0 duration-150">
       {/* Header Bar Canvas */}
       <div
-        className={`px-3.5 sm:px-6 py-2.5 border-b flex items-center justify-between shrink-0 gap-2 backdrop-blur-md ${
+        className={`px-3.5 sm:px-6 py-2.5 border-b flex items-center justify-between shrink-0 gap-2 ${
           isDark ? "border-white/10 bg-transparent" : "border-black/10 bg-transparent"
         }`}
       >
@@ -1838,7 +1838,7 @@ export function NotebookWorkspace({
 
       {/* ─── TOOLBAR WYSIWYG RESPONSIVE LENGKAP (DIPERBAIKI MOBILE: TANPA PERLU SLIDE) ─── */}
       <div
-        className={`px-2.5 sm:px-8 py-1.5 sm:py-2 border-b flex flex-wrap sm:flex-nowrap items-center gap-y-1.5 gap-x-1 sm:gap-x-1.5 shrink-0 backdrop-blur-md ${
+        className={`px-2.5 sm:px-8 py-1.5 sm:py-2 border-b flex flex-wrap sm:flex-nowrap items-center gap-y-1.5 gap-x-1 sm:gap-x-1.5 shrink-0 ${
           isDark ? "bg-white/[0.03] border-white/10 text-zinc-300" : "bg-black/[0.02] border-black/10 text-zinc-700"
         }`}
       >

@@ -1434,14 +1434,14 @@ export function ScheduleWorkspace({
         }`}
       >
         <div className="flex items-center gap-2 pointer-events-auto">
-          {/* 3-line hamburger menu button on the LEFT (liquid glass circle, identik tab chat) */}
+          {/* 3-line hamburger menu button on the LEFT */}
           {onTogglePanel && (
             <button
               onClick={onTogglePanel}
-              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+              className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
                 isDark
-                  ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                  : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                  ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                  : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
               }`}
               title="Menu Panel"
               aria-label="Menu Panel"
@@ -1457,14 +1457,14 @@ export function ScheduleWorkspace({
         <div className="flex items-center gap-2 pointer-events-auto">
           <button
             onClick={() => setCurrentTab(currentTab === "chat" ? "list" : "chat")}
-            className={`flex h-10 sm:h-11 ${isGoogleConnected ? "px-3 sm:px-3.5 gap-2" : "w-10 sm:w-11"} items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+            className={`flex h-10 sm:h-11 ${isGoogleConnected ? "px-3 sm:px-3.5 gap-2" : "w-10 sm:w-11"} items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
               currentTab === "list"
                 ? isDark
                   ? "bg-white text-black shadow-xs"
                   : "bg-black text-white shadow-xs"
                 : isDark
-                ? "bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
-                : "bg-white/70 hover:bg-white/90 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
             }`}
             title={currentTab === "list" ? "Chat Jadwal" : "Daftar Agenda"}
             aria-label={currentTab === "list" ? "Chat Jadwal" : "Daftar Agenda"}

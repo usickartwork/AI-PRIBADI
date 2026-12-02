@@ -72,7 +72,7 @@ export const GameHub: React.FC<GameHubProps> = ({
   return (
     <div className={`flex flex-col h-full w-full overflow-y-auto ${isDark ? "bg-[#121215] text-zinc-100" : "bg-[#fafafc] text-zinc-900"}`}>
       {/* Top Navigation Bar */}
-      <div className={`sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3.5 border-b backdrop-blur-xl ${isDark ? "bg-[#121215]/80 border-white/10" : "bg-white/80 border-black/10"}`}>
+      <div className={`sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3.5 border-b ${isDark ? "bg-[#121215] border-white/10" : "bg-white border-black/10"}`}>
         <div className="flex items-center gap-3">
           {onTogglePanel && (
             <button

@@ -239,7 +239,7 @@ export function VideographerAdminWorkspace({
   };
 
   const surfaceBg = isDark ? "bg-[#121215] text-zinc-100" : "bg-[#fafafc] text-zinc-900";
-  const headerBg = isDark ? "bg-zinc-950/85 border-white/10" : "bg-white/85 border-black/10";
+  const headerBg = isDark ? "bg-zinc-950 border-white/10" : "bg-white border-black/10";
   const cardBg = isDark ? "bg-zinc-900/75 border-white/10" : "bg-white border-black/10 shadow-sm";
   const mutedText = isDark ? "text-zinc-400" : "text-zinc-500";
   const inputCls = isDark
@@ -250,7 +250,7 @@ export function VideographerAdminWorkspace({
     <div className={`flex flex-col h-full w-full min-h-0 overflow-hidden ${surfaceBg}`}>
       {/* Header Bar */}
       <header
-        className={`px-3.5 sm:px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b shrink-0 flex items-center justify-between gap-2 backdrop-blur-md ${headerBg}`}
+        className={`px-3.5 sm:px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b shrink-0 flex items-center justify-between gap-2 ${headerBg}`}
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {onTogglePanel && (
