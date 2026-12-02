@@ -2211,6 +2211,10 @@ export default function Home() {
   const bottomCornerMaskRef = useRef<SVGSVGElement | null>(null);
   const cornerLineRef = useRef<HTMLDivElement | null>(null);
   const seamBridgeRef = useRef<HTMLDivElement | null>(null);
+  const hasActiveDragStylesRef = useRef<boolean>(false);
+  const clearTransitionRafRef = useRef<number>(0);
+  const snapRafIdRef = useRef<number>(0);
+  const liveDrawerPosRef = useRef<number>(0);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2382,61 +2386,72 @@ export default function Home() {
   }, []);
 
   const clearDragStyles = useCallback(() => {
+    if (clearTransitionRafRef.current) {
+      cancelAnimationFrame(clearTransitionRafRef.current);
+      clearTransitionRafRef.current = 0;
+    }
+    if (snapRafIdRef.current) {
+      cancelAnimationFrame(snapRafIdRef.current);
+      snapRafIdRef.current = 0;
+    }
+    const hadInline = hasActiveDragStylesRef.current;
+    hasActiveDragStylesRef.current = false;
+
     if (typeof document !== "undefined") {
       document.documentElement.removeAttribute("data-drawer-dragging");
     }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
     }
+
+    if (!hadInline) return;
+
+    const animEls = [
+      sidebarRef.current,
+      mainRef.current,
+      backdropRef.current,
+      topCornerMaskRef.current,
+      bottomCornerMaskRef.current,
+      cornerLineRef.current,
+      seamBridgeRef.current,
+    ];
+    animEls.forEach((el) => {
+      if (el) el.style.transition = "none";
+    });
+
     if (sidebarRef.current) {
-      sidebarRef.current.style.animation = "";
-      sidebarRef.current.style.transition = "";
       sidebarRef.current.style.translate = "";
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
-      sidebarRef.current.style.removeProperty("--drawer-from-x");
-      sidebarRef.current.style.removeProperty("--drawer-to-x");
-      sidebarRef.current.style.removeProperty("--drawer-dur");
     }
     if (mainRef.current) {
-      mainRef.current.style.animation = "";
-      mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
-      mainRef.current.style.removeProperty("--drawer-from-x");
-      mainRef.current.style.removeProperty("--drawer-to-x");
-      mainRef.current.style.removeProperty("--drawer-dur");
     }
     if (backdropRef.current) {
-      backdropRef.current.style.animation = "";
-      backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
       backdropRef.current.style.visibility = "";
-      backdropRef.current.style.removeProperty("--backdrop-from");
-      backdropRef.current.style.removeProperty("--backdrop-to");
-      backdropRef.current.style.removeProperty("--drawer-dur");
     }
     [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
       if (!el) return;
-      el.style.animation = "";
-      el.style.transition = "";
       el.style.transform = "";
-      el.style.removeProperty("--corner-from");
-      el.style.removeProperty("--corner-to");
-      el.style.removeProperty("--drawer-dur");
     });
     [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
       if (!el) return;
-      el.style.animation = "";
-      el.style.transition = "";
       el.style.opacity = "";
-      el.style.removeProperty("--backdrop-from");
-      el.style.removeProperty("--backdrop-to");
-      el.style.removeProperty("--drawer-dur");
     });
+
+    if (typeof window !== "undefined") {
+      clearTransitionRafRef.current = window.requestAnimationFrame(() => {
+        clearTransitionRafRef.current = 0;
+        animEls.forEach((el) => {
+          if (el) el.style.transition = "";
+        });
+      });
+    }
   }, []);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
@@ -2446,7 +2461,7 @@ export default function Home() {
     }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive fluid push-drawer controller (damped Kimi-feel drag + GPU keyframe ease-in-out)
+  // Interactive fluid push-drawer controller (unified 60/120 FPS rAF ease-in-out + symmetric 90° <-> 38px corner morph)
   useEffect(() => {
     if (!user) return;
 
@@ -2466,6 +2481,26 @@ export default function Home() {
     let smoothedDragPos = 0;
     let lastRafTime = 0;
 
+    const evalCubicBezier = (t: number, p1x: number, p1y: number, p2x: number, p2y: number) => {
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      const cx = 3 * p1x;
+      const bx = 3 * (p2x - p1x) - cx;
+      const ax = 1 - cx - bx;
+      const cy = 3 * p1y;
+      const by = 3 * (p2y - p1y) - cy;
+      const ay = 1 - cy - by;
+      let u = t;
+      for (let i = 0; i < 5; i++) {
+        const x = ((ax * u + bx) * u + cx) * u - t;
+        const dx = (3 * ax * u + 2 * bx) * u + cx;
+        if (Math.abs(x) < 1e-5 || Math.abs(dx) < 1e-6) break;
+        u -= x / dx;
+      }
+      u = Math.max(0, Math.min(1, u));
+      return ((ay * u + by) * u + cy) * u;
+    };
+
     const getDrawerWidth = () => {
       if (typeof window === "undefined") return 300;
       const measured = sidebarRef.current?.clientWidth || 0;
@@ -2473,6 +2508,9 @@ export default function Home() {
     };
 
     const getLiveMainOffsetX = (fallback: number) => {
+      if (isSnapAnimatingRef.current) {
+        return liveDrawerPosRef.current;
+      }
       try {
         if (mainRef.current) {
           const val = getComputedStyle(mainRef.current).transform;
@@ -2486,6 +2524,19 @@ export default function Home() {
     };
 
     const beginDragStyles = () => {
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
+      }
+      if (snapRafIdRef.current) {
+        cancelAnimationFrame(snapRafIdRef.current);
+        snapRafIdRef.current = 0;
+      }
+      if (clearTransitionRafRef.current) {
+        cancelAnimationFrame(clearTransitionRafRef.current);
+        clearTransitionRafRef.current = 0;
+      }
+      hasActiveDragStylesRef.current = true;
       document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
       const sidebar = sidebarRef.current;
@@ -2493,45 +2544,39 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
-        sidebar.style.animation = "none";
         sidebar.style.transition = "none";
         sidebar.style.opacity = "1";
         sidebar.style.visibility = "visible";
         sidebar.style.pointerEvents = "auto";
       }
       if (main) {
-        main.style.animation = "none";
         main.style.transition = "none";
       }
       if (backdrop) {
-        backdrop.style.animation = "none";
         backdrop.style.transition = "none";
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
       }
       [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
         if (!el) return;
-        el.style.animation = "none";
         el.style.transition = "none";
       });
       [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
         if (!el) return;
-        el.style.animation = "none";
         el.style.transition = "none";
       });
     };
 
-    const getCornerScaleForOffset = (clamped: number, drawerWidth: number) => {
-      // Slide ke kanan tetap penuh 38px; saat kembali ke kiri menyusut halus di 80px terakhir menuju 0px
-      if (sidebarOpenRef.current) {
-        return clamped >= 80 ? 1 : Math.max(0, clamped / 80);
-      }
-      return drawerWidth > 0 && clamped > 0 ? 1 : 0;
+    const getCornerScaleForProgress = (progress: number) => {
+      const t = Math.max(0, Math.min(1, progress));
+      return t * t * (3 - 2 * t);
     };
 
     const applyDragPositions = (currentPos: number, drawerWidth: number) => {
       const clamped = Math.max(0, Math.min(currentPos, drawerWidth));
+      liveDrawerPosRef.current = clamped;
       const progress = drawerWidth > 0 ? clamped / drawerWidth : 0;
+      const cornerScale = getCornerScaleForProgress(progress);
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
@@ -2545,18 +2590,18 @@ export default function Home() {
       if (backdrop) {
         backdrop.style.opacity = String(progress);
       }
-      const cornerScale = getCornerScaleForOffset(clamped, drawerWidth);
+      const cornerTransform = `translate3d(0, 0, 0) scale(${cornerScale.toFixed(4)})`;
       if (topCornerMaskRef.current) {
-        topCornerMaskRef.current.style.transform = `scale(${cornerScale.toFixed(4)})`;
+        topCornerMaskRef.current.style.transform = cornerTransform;
       }
       if (bottomCornerMaskRef.current) {
-        bottomCornerMaskRef.current.style.transform = `scale(${cornerScale.toFixed(4)})`;
+        bottomCornerMaskRef.current.style.transform = cornerTransform;
       }
       if (cornerLineRef.current) {
-        cornerLineRef.current.style.opacity = String(progress);
+        cornerLineRef.current.style.opacity = String(cornerScale);
       }
       if (seamBridgeRef.current) {
-        seamBridgeRef.current.style.opacity = String(progress);
+        seamBridgeRef.current.style.opacity = String(Math.min(1, progress * 3.5));
       }
     };
 
@@ -2619,10 +2664,6 @@ export default function Home() {
         return;
       }
 
-      if (snapResetTimerRef.current) {
-        clearTimeout(snapResetTimerRef.current);
-        snapResetTimerRef.current = null;
-      }
       if (dragRafId !== 0) {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;
@@ -2782,68 +2823,48 @@ export default function Home() {
       }
 
       const sidebar = sidebarRef.current;
-      const main = mainRef.current;
       const backdrop = backdropRef.current;
       const toPos = shouldOpen ? drawerWidth : 0;
-      const fromProgress = drawerWidth > 0 ? fromPos / drawerWidth : 0;
       const animDuration = Math.abs(instantVelocityX) > 0.35 ? 360 : 420; // ms lambat-enak ala Kimi
-      const easing = "cubic-bezier(0.42, 0, 0.16, 1)"; // true ease-in & ease-out
 
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
+      }
+      if (snapRafIdRef.current) {
+        cancelAnimationFrame(snapRafIdRef.current);
+        snapRafIdRef.current = 0;
+      }
+
+      hasActiveDragStylesRef.current = true;
       isSnapAnimatingRef.current = true;
+      sidebarOpenRef.current = shouldOpen;
 
       if (sidebar) {
-        sidebar.style.transition = "none";
-        sidebar.style.setProperty("--drawer-from-x", `${fromPos - drawerWidth}px`);
-        sidebar.style.setProperty("--drawer-to-x", `${toPos - drawerWidth}px`);
-        sidebar.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        sidebar.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
       }
-
-      if (main) {
-        main.style.transition = "none";
-        main.style.setProperty("--drawer-from-x", `${fromPos}px`);
-        main.style.setProperty("--drawer-to-x", `${toPos}px`);
-        main.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        main.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
-      }
-
       if (backdrop) {
-        backdrop.style.transition = "none";
-        backdrop.style.setProperty("--backdrop-from", String(fromProgress));
-        backdrop.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-        backdrop.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        backdrop.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
       }
 
-      const cornerFrom = shouldOpen ? 1 : getCornerScaleForOffset(fromPos, drawerWidth);
-      const cornerTo = shouldOpen ? 1 : 0;
-      [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
-        if (!el) return;
-        el.style.transition = "none";
-        el.style.setProperty("--corner-from", String(cornerFrom));
-        el.style.setProperty("--corner-to", String(cornerTo));
-        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        el.style.animation = `drawerCornerMorph var(--drawer-dur) ${easing} forwards`;
-      });
-      [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
-        if (!el) return;
-        el.style.transition = "none";
-        el.style.setProperty("--backdrop-from", String(fromProgress));
-        el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        el.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
-      });
+      const startTime = performance.now();
+      const stepSnap = (frameNow: number) => {
+        const elapsed = frameNow - startTime;
+        const linearT = Math.max(0, Math.min(1, elapsed / animDuration));
+        const easedT = evalCubicBezier(linearT, 0.42, 0, 0.16, 1);
+        const pos = fromPos + (toPos - fromPos) * easedT;
+        applyDragPositions(pos, drawerWidth);
 
-      sidebarOpenRef.current = shouldOpen;
+        if (linearT < 1) {
+          snapRafIdRef.current = window.requestAnimationFrame(stepSnap);
+          return;
+        }
 
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
-      snapResetTimerRef.current = setTimeout(() => {
-        snapResetTimerRef.current = null;
+        snapRafIdRef.current = 0;
+        applyDragPositions(toPos, drawerWidth);
         isSnapAnimatingRef.current = false;
         setSidebarOpen(shouldOpen);
         window.requestAnimationFrame(() => {
@@ -2851,7 +2872,9 @@ export default function Home() {
             clearDragStyles();
           });
         });
-      }, animDuration + 20);
+      };
+
+      snapRafIdRef.current = window.requestAnimationFrame(stepSnap);
     };
 
     document.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -2862,6 +2885,10 @@ export default function Home() {
 
     return () => {
       if (dragRafId !== 0) cancelAnimationFrame(dragRafId);
+      if (snapRafIdRef.current) {
+        cancelAnimationFrame(snapRafIdRef.current);
+        snapRafIdRef.current = 0;
+      }
       document.removeEventListener("touchstart", handleTouchStart);
       document.removeEventListener("touchmove", handleTouchMove);
       document.removeEventListener("touchend", handleTouchEnd);

@@ -664,34 +664,7 @@ video::-webkit-media-controls-panel {
   }
 }
 
-/* ─── Kimi-style GPU ease-in-out drawer keyframes & 60 FPS lock ─── */
-@keyframes drawerSlideTransform {
-  0% {
-    transform: translate3d(var(--drawer-from-x, 0px), 0, 0);
-  }
-  100% {
-    transform: translate3d(var(--drawer-to-x, 0px), 0, 0);
-  }
-}
-
-@keyframes drawerBackdropFade {
-  0% {
-    opacity: var(--backdrop-from, 0);
-  }
-  100% {
-    opacity: var(--backdrop-to, 1);
-  }
-}
-
-@keyframes drawerCornerMorph {
-  0% {
-    transform: scale(var(--corner-from, 1));
-  }
-  100% {
-    transform: scale(var(--corner-to, 0));
-  }
-}
-
+/* ─── Lock GPU 60 FPS during mobile push-drawer drag & snap ─── */
 html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]):not([data-drawer-corner-masks="true"]):not([data-drawer-corner-masks="true"] *),
 html[data-drawer-dragging="true"] aside *:not([data-drawer-seam-bridge="true"]) {
   animation-play-state: paused !important;
