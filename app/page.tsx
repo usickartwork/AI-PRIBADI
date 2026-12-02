@@ -2126,7 +2126,7 @@ export default function Home() {
   useEffect(() => {
     try {
       localStorage.setItem("usick-theme", theme);
-      const targetColor = !user ? "#000000" : theme === "dark" ? "#121215" : "#fafafc";
+      const targetColor = !user ? "#000000" : theme === "dark" ? "#121212" : "#fafafc";
       if (theme === "dark") {
         document.documentElement.classList.add("dark");
         document.documentElement.style.colorScheme = "dark";
@@ -5200,7 +5200,7 @@ export default function Home() {
       <div
         className={`w-full rounded-[24px] sm:rounded-[26px] border transition-all relative ${
           isDark
-            ? "bg-[#1c1c1f] border-zinc-800/80 shadow-black/80"
+            ? "bg-[#171717] border-neutral-800/90 shadow-black/80"
             : "bg-white border-zinc-200/80 shadow-zinc-200/80"
         }`}
       >
@@ -6082,7 +6082,7 @@ export default function Home() {
           clearDragStyles();
           setSidebarOpen(false);
         }}
-        className={`fixed inset-0 z-40 bg-black/55 md:hidden cursor-pointer transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 bg-black/60 md:hidden cursor-pointer transition-opacity duration-300 ${
           sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
         aria-hidden="true"
@@ -6094,7 +6094,7 @@ export default function Home() {
         onClick={(e) => e.stopPropagation()}
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r ${
           isDark
-            ? "border-white/10 bg-[#121216] text-zinc-200"
+            ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
         } md:shadow-none overflow-hidden transition-[transform,opacity] md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
           sidebarOpen
@@ -6488,7 +6488,7 @@ export default function Home() {
                             onClick={(e) => e.stopPropagation()}
                             className={`absolute right-2 top-full mt-1 w-36 rounded-xl border p-1 shadow-2xl z-40 animate-in fade-in-0 zoom-in-95 duration-150 backdrop-blur-xl ${
                               isDark
-                                ? "bg-[#18181b] border-zinc-700/80 text-zinc-100 shadow-black/80"
+                                ? "bg-[#171717] border-neutral-800 text-zinc-200 shadow-black/80"
                                 : "bg-white border-zinc-200 text-zinc-900 shadow-xl"
                             }`}
                           >
@@ -7066,25 +7066,27 @@ export default function Home() {
                   </button>
                 )}
 
-                {/* Obrolan Sementara Toggle Button (Top Right, ala ChatGPT) */}
-                <button
-                  type="button"
-                  onClick={toggleTemporaryChat}
-                  aria-pressed={isTemporaryChat}
-                  title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
-                  aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
-                    isTemporaryChat
-                      ? isDark
-                        ? "bg-zinc-200 text-black hover:bg-zinc-300 border border-zinc-200"
-                        : "bg-black text-white hover:bg-zinc-800 border border-black"
-                      : isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
-                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
-                  }`}
-                >
-                  <MessageCircleDashed className="w-6 h-6" strokeWidth={2.1} />
-                </button>
+                {/* Obrolan Sementara Toggle Button (Khusus saat chat masih baru / kosong) */}
+                {messages.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleTemporaryChat}
+                    aria-pressed={isTemporaryChat}
+                    title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
+                    aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
+                    className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
+                      isTemporaryChat
+                        ? isDark
+                          ? "bg-zinc-200 text-black hover:bg-zinc-300 border border-zinc-200"
+                          : "bg-black text-white hover:bg-zinc-800 border border-black"
+                        : isDark
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-zinc-300"
+                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
+                    }`}
+                  >
+                    <MessageCircleDashed className="w-6 h-6" strokeWidth={2.1} />
+                  </button>
+                )}
               </div>
             </header>
 
