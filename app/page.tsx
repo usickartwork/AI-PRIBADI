@@ -2207,6 +2207,11 @@ export default function Home() {
   const sidebarRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const cornerMasksWrapRef = useRef<HTMLDivElement | null>(null);
+  const topCornerMaskRef = useRef<SVGSVGElement | null>(null);
+  const bottomCornerMaskRef = useRef<SVGSVGElement | null>(null);
+  const cornerLineRef = useRef<HTMLDivElement | null>(null);
+  const seamBridgeRef = useRef<HTMLDivElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2415,6 +2420,27 @@ export default function Home() {
       backdropRef.current.style.removeProperty("--backdrop-to");
       backdropRef.current.style.removeProperty("--drawer-dur");
     }
+    if (cornerMasksWrapRef.current) {
+      cornerMasksWrapRef.current.style.opacity = "";
+    }
+    [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
+      if (!el) return;
+      el.style.animation = "";
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.removeProperty("--corner-from");
+      el.style.removeProperty("--corner-to");
+      el.style.removeProperty("--drawer-dur");
+    });
+    [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
+      if (!el) return;
+      el.style.animation = "";
+      el.style.transition = "";
+      el.style.opacity = "";
+      el.style.removeProperty("--backdrop-from");
+      el.style.removeProperty("--backdrop-to");
+      el.style.removeProperty("--drawer-dur");
+    });
   }, []);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
@@ -2487,6 +2513,19 @@ export default function Home() {
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
       }
+      if (cornerMasksWrapRef.current) {
+        cornerMasksWrapRef.current.style.opacity = "1";
+      }
+      [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.animation = "none";
+        el.style.transition = "none";
+      });
+      [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.animation = "none";
+        el.style.transition = "none";
+      });
     };
 
     const applyDragPositions = (currentPos: number, drawerWidth: number) => {
@@ -2504,6 +2543,19 @@ export default function Home() {
       }
       if (backdrop) {
         backdrop.style.opacity = String(progress);
+      }
+      const cornerScale = `scale(${progress.toFixed(4)})`;
+      if (topCornerMaskRef.current) {
+        topCornerMaskRef.current.style.transform = cornerScale;
+      }
+      if (bottomCornerMaskRef.current) {
+        bottomCornerMaskRef.current.style.transform = cornerScale;
+      }
+      if (cornerLineRef.current) {
+        cornerLineRef.current.style.opacity = String(progress);
+      }
+      if (seamBridgeRef.current) {
+        seamBridgeRef.current.style.opacity = String(progress);
       }
     };
 
@@ -2766,6 +2818,26 @@ export default function Home() {
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
       }
+
+      if (cornerMasksWrapRef.current) {
+        cornerMasksWrapRef.current.style.opacity = "1";
+      }
+      [topCornerMaskRef.current, bottomCornerMaskRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.transition = "none";
+        el.style.setProperty("--corner-from", String(fromProgress));
+        el.style.setProperty("--corner-to", shouldOpen ? "1" : "0");
+        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        el.style.animation = `drawerCornerMorph var(--drawer-dur) ${easing} forwards`;
+      });
+      [cornerLineRef.current, seamBridgeRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.transition = "none";
+        el.style.setProperty("--backdrop-from", String(fromProgress));
+        el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
+        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        el.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
+      });
 
       sidebarOpenRef.current = shouldOpen;
 
@@ -6282,11 +6354,12 @@ export default function Home() {
       >
         {/* Jembatan anti-celah subpixel di belakang lengkungan halaman kanan */}
         <div
+          ref={seamBridgeRef}
           data-drawer-seam-bridge="true"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 -right-1 w-1.5 md:hidden ${
+          className={`pointer-events-none absolute inset-y-0 -right-[1.5px] w-[2px] md:hidden ${
             isDark ? "bg-[#141414]" : "bg-white"
-          } transition-opacity duration-150 ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
+          } transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
         />
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem] overflow-hidden">
           {/* Brand & Logo Header */}
@@ -6893,17 +6966,25 @@ export default function Home() {
           sidebarOpen ? "max-md:[transform:translate3d(min(78vw,300px),0,0)]" : "max-md:[transform:translate3d(0,0,0)]"
         }`}
       >
-        {/* Masker sudut lengkung luar 38px sewarna panel agar lengkungan halaman kanan menyatu sempurna dengan panel */}
+        {/* Masker sudut lengkung luar 38px sewarna panel (ber-morph halus 0px <-> 38px) */}
         <div
+          ref={cornerMasksWrapRef}
           data-drawer-corner-masks="true"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity duration-150 ${
-            sidebarOpen ? "opacity-100" : "opacity-0"
-          }`}
+          className="pointer-events-none absolute inset-0 z-50 md:hidden"
         >
+          <div
+            ref={cornerLineRef}
+            className={`absolute inset-y-0 left-0 w-px transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] ${
+              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
+            } ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
+          />
           <svg
+            ref={topCornerMaskRef}
             viewBox="0 0 38 38"
-            className="absolute top-0 left-0 w-[38px] h-[38px]"
+            className={`absolute top-0 left-0 z-10 w-[38px] h-[38px] origin-top-left will-change-transform transition-transform duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] ${
+              sidebarOpen ? "scale-100" : "scale-0"
+            }`}
             fill="none"
           >
             <path d="M0 0H38A38 38 0 0 0 0 38Z" fill={isDark ? "#141414" : "#ffffff"} />
@@ -6913,14 +6994,12 @@ export default function Home() {
               strokeWidth="1"
             />
           </svg>
-          <div
-            className={`absolute top-[38px] bottom-[38px] left-0 w-px ${
-              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
-            }`}
-          />
           <svg
+            ref={bottomCornerMaskRef}
             viewBox="0 0 38 38"
-            className="absolute bottom-0 left-0 w-[38px] h-[38px]"
+            className={`absolute bottom-0 left-0 z-10 w-[38px] h-[38px] origin-bottom-left will-change-transform transition-transform duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] ${
+              sidebarOpen ? "scale-100" : "scale-0"
+            }`}
             fill="none"
           >
             <path d="M0 38H38A38 38 0 0 1 0 0Z" fill={isDark ? "#141414" : "#ffffff"} />
