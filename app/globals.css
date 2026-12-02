@@ -702,3 +702,56 @@ html[data-drawer-dragging="true"] aside * {
 html[data-drawer-dragging="true"] main {
   pointer-events: none !important;
 }
+
+/* ─── ModelPicker iOS/macOS Spring Pop animation (GPU compositor only) ─── */
+@keyframes modelPickerSpringIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, var(--mp-slide-y, 6px), 0) scale3d(0.9, 0.9, 1);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(0, calc(var(--mp-slide-y, 6px) * -0.15), 0) scale3d(1.015, 1.015, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes modelPickerSpringOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--mp-slide-y, 6px) * 0.7), 0) scale3d(0.94, 0.94, 1);
+  }
+}
+
+[data-model-picker-popup="true"] {
+  --mp-slide-y: 6px;
+  transform-origin: var(--radix-popover-content-transform-origin, bottom left);
+  will-change: transform, opacity;
+}
+
+[data-model-picker-popup="true"][data-side="bottom"] {
+  --mp-slide-y: -6px;
+}
+
+[data-model-picker-popup="true"][data-state="open"] {
+  animation: modelPickerSpringIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+[data-model-picker-popup="true"][data-state="closed"] {
+  animation: modelPickerSpringOut 150ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-model-picker-popup="true"][data-state="open"],
+  [data-model-picker-popup="true"][data-state="closed"] {
+    animation: none !important;
+  }
+}
