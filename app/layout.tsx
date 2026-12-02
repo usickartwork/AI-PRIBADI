@@ -78,7 +78,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "OneMind",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   other: {
     "mobile-web-app-capable": "yes",

@@ -7,7 +7,7 @@ import { IntroLoader, useAppInitializer } from "./components/IntroLoader";
 import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
-import { MessageCircleDashed, Mic, Square } from "lucide-react";
+import { Loader2, MessageCircleDashed, Mic, Square } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -785,16 +785,14 @@ export default function Home() {
 
   const [input, setInput] = useState("");
   const [isDictating, setIsDictating] = useState(false);
-  const dictationRecRef = useRef<any>(null);
-  const dictationSessionIdRef = useRef<number>(0);
-  const dictationIsRunningRef = useRef<boolean>(false);
-  const dictationWantStartRef = useRef<boolean>(false);
-  const dictationRetriedRef = useRef<boolean>(false);
-  const dictationRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dictationStopSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dictationPrefixRef = useRef<string>("");
-  const dictationFinalRef = useRef<string>("");
-  const dictationLastFinalIdxRef = useRef<number>(-1);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [dictationSeconds, setDictationSeconds] = useState(0);
+  const dictationRecorderRef = useRef<MediaRecorder | null>(null);
+  const dictationStreamRef = useRef<MediaStream | null>(null);
+  const dictationChunksRef = useRef<Blob[]>([]);
+  const dictationCancelRef = useRef<boolean>(false);
+  const dictationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const dictationBusyRef = useRef<boolean>(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -3650,266 +3648,222 @@ export default function Home() {
     }
   }, [input]);
 
-  const clearDictationTimers = useCallback(() => {
-    if (dictationRetryTimerRef.current) {
-      clearTimeout(dictationRetryTimerRef.current);
-      dictationRetryTimerRef.current = null;
+  const releaseDictationMedia = useCallback(() => {
+    if (dictationTimerRef.current) {
+      clearInterval(dictationTimerRef.current);
+      dictationTimerRef.current = null;
     }
-    if (dictationStopSafetyTimerRef.current) {
-      clearTimeout(dictationStopSafetyTimerRef.current);
-      dictationStopSafetyTimerRef.current = null;
-    }
-  }, []);
-
-  const stopDictation = useCallback(() => {
-    dictationSessionIdRef.current += 1;
-    dictationWantStartRef.current = false;
-    dictationRetriedRef.current = false;
-    if (dictationRetryTimerRef.current) {
-      clearTimeout(dictationRetryTimerRef.current);
-      dictationRetryTimerRef.current = null;
-    }
-    setIsDictating(false);
-
-    const rec = dictationRecRef.current;
-    if (rec) {
+    if (dictationStreamRef.current) {
       try {
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.abort();
-      } catch {
-        dictationRecRef.current = null;
-        dictationIsRunningRef.current = false;
+        dictationStreamRef.current.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {}
+        });
+      } catch {}
+      dictationStreamRef.current = null;
+    }
+    dictationRecorderRef.current = null;
+  }, []);
+
+  const stopDictation = useCallback(
+    (cancel = true) => {
+      dictationCancelRef.current = cancel;
+      if (dictationTimerRef.current) {
+        clearInterval(dictationTimerRef.current);
+        dictationTimerRef.current = null;
+      }
+      setIsDictating(false);
+
+      const recorder = dictationRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+          return;
+        } catch {}
       }
 
-      if (dictationStopSafetyTimerRef.current) {
-        clearTimeout(dictationStopSafetyTimerRef.current);
-      }
-      dictationStopSafetyTimerRef.current = setTimeout(() => {
-        dictationStopSafetyTimerRef.current = null;
-        if (dictationRecRef.current === rec) {
-          dictationRecRef.current = null;
-          dictationIsRunningRef.current = false;
-        }
-      }, 280);
-    } else {
-      dictationIsRunningRef.current = false;
-    }
-  }, []);
+      dictationChunksRef.current = [];
+      releaseDictationMedia();
+    },
+    [releaseDictationMedia]
+  );
 
   useEffect(() => {
     return () => {
-      clearDictationTimers();
-      stopDictation();
+      stopDictation(true);
     };
-  }, [clearDictationTimers, stopDictation]);
+  }, [stopDictation]);
 
-  const startDictationSession = useCallback(
-    (preservePrefix = true) => {
-      if (typeof window === "undefined") return;
+  const toggleDictation = async () => {
+    if (isTranscribing || dictationBusyRef.current) return;
 
-      const SpeechRecognitionCtor =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (isDictating) {
+      stopDictation(false);
+      return;
+    }
 
-      if (!SpeechRecognitionCtor) {
-        dictationWantStartRef.current = false;
-        setIsDictating(false);
-        setError(
-          "Browser ini belum mendukung fitur Speech-to-Text (dikte suara). Gunakan Chrome, Safari, atau Edge terbaru."
-        );
-        return;
-      }
+    if (typeof window === "undefined") return;
 
-      if (!preservePrefix) {
-        dictationPrefixRef.current = input.trimEnd();
-        dictationFinalRef.current = "";
-        dictationLastFinalIdxRef.current = -1;
-      }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError(
+        "Browser ini belum mendukung rekaman mikrofon (Speech-to-Text). Pastikan menggunakan browser modern dan koneksi HTTPS."
+      );
+      return;
+    }
 
-      if (dictationStopSafetyTimerRef.current) {
-        clearTimeout(dictationStopSafetyTimerRef.current);
-        dictationStopSafetyTimerRef.current = null;
-      }
+    dictationBusyRef.current = true;
+    dictationCancelRef.current = false;
+    dictationChunksRef.current = [];
+    setError(null);
 
-      const sessionId = ++dictationSessionIdRef.current;
+    try {
+      // Pastikan sisa stream lama benar-benar sudah dilepas sebelum mulai rekaman baru
+      releaseDictationMedia();
 
+      let stream: MediaStream;
       try {
-        const recognition = new SpeechRecognitionCtor();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = "id-ID";
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
 
-        recognition.onresult = (event: any) => {
-          if (sessionId !== dictationSessionIdRef.current) return;
-          dictationRetriedRef.current = false;
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      let chosenMime = "";
+      if (typeof MediaRecorder.isTypeSupported === "function") {
+        for (const candidate of preferredTypes) {
+          if (MediaRecorder.isTypeSupported(candidate)) {
+            chosenMime = candidate;
+            break;
+          }
+        }
+      }
 
-          let interimChunk = "";
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const result = event.results[i];
-            const transcript = result?.[0]?.transcript || "";
-            if (result?.isFinal) {
-              if (i > dictationLastFinalIdxRef.current) {
-                dictationLastFinalIdxRef.current = i;
-                const clean = transcript.trim();
-                if (clean) {
-                  dictationFinalRef.current = dictationFinalRef.current
-                    ? `${dictationFinalRef.current} ${clean}`
-                    : clean;
-                }
-              }
-            } else {
-              interimChunk += transcript;
-            }
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      dictationStreamRef.current = stream;
+      dictationRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          dictationChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        dictationChunksRef.current = [];
+        releaseDictationMedia();
+        setIsDictating(false);
+        setError("Terjadi kendala saat merekam suara. Silakan coba lagi.");
+      };
+
+      recorder.onstop = async () => {
+        const shouldCancel = dictationCancelRef.current;
+        const chunks = [...dictationChunksRef.current];
+        const recordedMime = recorder.mimeType || chosenMime || "audio/webm";
+        dictationChunksRef.current = [];
+
+        // Lepas hardware mikrofon seketika agar pemakaian berikutnya selalu lancar
+        releaseDictationMedia();
+        setIsDictating(false);
+
+        if (shouldCancel || chunks.length === 0) return;
+
+        const audioBlob = new Blob(chunks, { type: recordedMime });
+        if (audioBlob.size < 200) return;
+
+        setIsTranscribing(true);
+        try {
+          const ext = recordedMime.includes("mp4")
+            ? "m4a"
+            : recordedMime.includes("ogg")
+            ? "ogg"
+            : "webm";
+          const formData = new FormData();
+          formData.append("audio", audioBlob, `recording.${ext}`);
+          formData.append("mimeType", recordedMime);
+
+          const res = await fetch("/api/voice/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok) {
+            setError(data?.error || "Gagal mengubah suara menjadi teks. Silakan coba lagi.");
+            return;
           }
 
-          const spoken = [dictationFinalRef.current, interimChunk.trim()]
-            .filter(Boolean)
-            .join(" ");
-          const combined = [dictationPrefixRef.current, spoken]
-            .filter(Boolean)
-            .join(" ");
+          const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+          if (!transcript) {
+            setError("Suara tidak terdengar jelas. Silakan dekatkan mikrofon dan coba lagi.");
+            return;
+          }
 
-          setInput(combined);
+          setInput((prev) => {
+            const base = prev.trimEnd();
+            return base ? `${base} ${transcript}` : transcript;
+          });
           requestAnimationFrame(() => {
             autoResize();
+            textareaRef.current?.focus();
           });
-        };
-
-        recognition.onerror = (e: any) => {
-          if (sessionId !== dictationSessionIdRef.current) return;
-          const errCode = e?.error || "";
-
-          if (errCode === "aborted" || errCode === "no-speech") {
-            dictationIsRunningRef.current = false;
-            dictationWantStartRef.current = false;
-            if (dictationRecRef.current === recognition) {
-              dictationRecRef.current = null;
-            }
-            setIsDictating(false);
-            return;
-          }
-
-          // Transient busy/audio-engine errors (sering muncul pada penggunaan kedua di mobile)
-          if (
-            (errCode === "audio-capture" ||
-              errCode === "network" ||
-              errCode === "service-not-allowed") &&
-            !dictationRetriedRef.current
-          ) {
-            dictationRetriedRef.current = true;
-            try {
-              recognition.onresult = null;
-              recognition.onerror = null;
-              recognition.onend = null;
-              recognition.abort();
-            } catch {}
-            if (dictationRecRef.current === recognition) {
-              dictationRecRef.current = null;
-            }
-            dictationIsRunningRef.current = false;
-            dictationRetryTimerRef.current = setTimeout(() => {
-              dictationRetryTimerRef.current = null;
-              if (dictationWantStartRef.current) {
-                startDictationSession(true);
-              }
-            }, 250);
-            return;
-          }
-
-          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
-            setError(
-              "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk menggunakan dikte suara."
-            );
-          } else if (errCode === "audio-capture") {
-            setError("Mikrofon tidak terdeteksi atau sedang dipakai aplikasi lain.");
-          } else if (errCode) {
-            setError(`Gagal menangkap suara (${errCode}).`);
-          }
-          stopDictation();
-        };
-
-        recognition.onend = () => {
-          if (dictationRecRef.current === recognition) {
-            dictationRecRef.current = null;
-          }
-          dictationIsRunningRef.current = false;
-          if (dictationStopSafetyTimerRef.current) {
-            clearTimeout(dictationStopSafetyTimerRef.current);
-            dictationStopSafetyTimerRef.current = null;
-          }
-
-          // Jika user baru menekan mikrofon saat sesi sebelumnya sedang ditutup
-          if (sessionId !== dictationSessionIdRef.current) {
-            if (dictationWantStartRef.current) {
-              startDictationSession(true);
-            }
-            return;
-          }
-
-          dictationWantStartRef.current = false;
-          setIsDictating(false);
-        };
-
-        dictationRecRef.current = recognition;
-        dictationIsRunningRef.current = true;
-        setError(null);
-        setIsDictating(true);
-        recognition.start();
-      } catch {
-        dictationIsRunningRef.current = false;
-        dictationRecRef.current = null;
-        if (!dictationRetriedRef.current && dictationWantStartRef.current) {
-          dictationRetriedRef.current = true;
-          dictationRetryTimerRef.current = setTimeout(() => {
-            dictationRetryTimerRef.current = null;
-            if (dictationWantStartRef.current) {
-              startDictationSession(true);
-            }
-          }, 220);
-          return;
+        } catch {
+          setError("Koneksi bermasalah saat mengubah suara menjadi teks. Silakan coba lagi.");
+        } finally {
+          setIsTranscribing(false);
         }
-        stopDictation();
-        setError("Tidak dapat memulai mikrofon. Pastikan izin mikrofon aktif.");
-      }
-    },
-    [input, stopDictation]
-  );
+      };
 
-  const toggleDictation = () => {
-    if (isDictating || dictationWantStartRef.current) {
-      stopDictation();
-      return;
-    }
-
-    clearDictationTimers();
-    dictationRetriedRef.current = false;
-    dictationPrefixRef.current = input.trimEnd();
-    dictationFinalRef.current = "";
-    dictationLastFinalIdxRef.current = -1;
-    dictationWantStartRef.current = true;
-
-    // Jika sesi mikrofon sebelumnya masih proses abort/cleanup, tunggu selesai sebentar lalu nyalakan
-    if (dictationIsRunningRef.current || dictationRecRef.current) {
-      setError(null);
-      setIsDictating(true);
       try {
-        dictationRecRef.current?.abort();
+        recorder.start(250);
       } catch {
-        dictationRecRef.current = null;
-        dictationIsRunningRef.current = false;
+        recorder.start();
       }
-      dictationStopSafetyTimerRef.current = setTimeout(() => {
-        dictationStopSafetyTimerRef.current = null;
-        dictationRecRef.current = null;
-        dictationIsRunningRef.current = false;
-        if (dictationWantStartRef.current) {
-          startDictationSession(true);
-        }
-      }, 240);
-      return;
-    }
 
-    startDictationSession(true);
+      setDictationSeconds(0);
+      setIsDictating(true);
+      dictationTimerRef.current = setInterval(() => {
+        setDictationSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= 120) {
+            stopDictation(false);
+          }
+          return next;
+        });
+      }, 1000);
+    } catch (err: any) {
+      releaseDictationMedia();
+      setIsDictating(false);
+      const errName = err?.name || "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        setError(
+          "Izin mikrofon ditolak. Aktifkan izin mikrofon untuk situs ini di pengaturan browser Anda."
+        );
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setError("Mikrofon tidak terdeteksi di perangkat ini.");
+      } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+        setError("Mikrofon sedang digunakan oleh aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.");
+      } else {
+        setError("Tidak dapat mengaktifkan mikrofon. Pastikan izin mikrofon browser aktif.");
+      }
+    } finally {
+      dictationBusyRef.current = false;
+    }
   };
 
   const copyMessage = (id: string, text: string) => {
@@ -4204,20 +4158,58 @@ export default function Home() {
           </div>
         )}
 
+        {/* Live Recording / Transcribing Indicator */}
+        {(isDictating || isTranscribing) && (
+          <div className="mb-1 flex items-center justify-between gap-2 px-1 text-xs animate-in fade-in-0 duration-150">
+            <div className="flex items-center gap-2 min-w-0">
+              {isDictating ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-red-500 animate-ping shrink-0" />
+                  <span className={`font-semibold ${isDark ? "text-red-400" : "text-red-600"}`}>
+                    Merekam {Math.floor(dictationSeconds / 60)}:{String(dictationSeconds % 60).padStart(2, "0")}
+                  </span>
+                  <span className={`truncate ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                    • Ketuk tombol merah untuk ubah ke teks
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Loader2 className={`w-3.5 h-3.5 animate-spin shrink-0 ${isDark ? "text-zinc-300" : "text-zinc-700"}`} />
+                  <span className={`font-medium ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
+                    Mengubah suara menjadi teks...
+                  </span>
+                </>
+              )}
+            </div>
+            {isDictating && (
+              <button
+                type="button"
+                onClick={() => stopDictation(true)}
+                className={`text-[11px] font-medium underline underline-offset-2 shrink-0 cursor-pointer ${
+                  isDark ? "text-zinc-400 hover:text-zinc-200" : "text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                Batal
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Textarea Input (Full width, narrowed vertically) */}
         <div className="relative">
           <textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => {
-              if (isDictating) stopDictation();
               setInput(e.target.value);
               autoResize();
             }}
             onKeyDown={handleKeyDown}
             placeholder={
-              isDictating
-                ? "Sedang mendengarkan suara Anda..."
+              isTranscribing
+                ? "Mengubah suara menjadi teks..."
+                : isDictating
+                ? "Sedang merekam suara Anda..."
                 : selectedImage
                 ? "Ketik perintah untuk foto ini (misal: analisis, jelaskan, terjemahkan)..."
                 : selectedFile
@@ -4431,18 +4423,33 @@ export default function Home() {
               <button
                 type="button"
                 onClick={toggleDictation}
+                disabled={isTranscribing}
                 aria-pressed={isDictating}
-                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition cursor-pointer ${
+                className={`flex h-9.5 w-9.5 sm:h-10 sm:w-10 items-center justify-center rounded-full transition cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
                   isDictating
-                    ? "bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-500/30 animate-pulse"
+                    ? "bg-red-500 hover:bg-red-600 text-white animate-pulse"
                     : isDark
                     ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70"
                     : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200"
                 }`}
-                title={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks (Speech-to-Text)"}
-                aria-label={isDictating ? "Hentikan dikte suara" : "Dikte suara ke teks"}
+                title={
+                  isTranscribing
+                    ? "Mengubah suara menjadi teks..."
+                    : isDictating
+                    ? "Berhenti merekam & ubah ke teks"
+                    : "Dikte suara ke teks (Speech-to-Text)"
+                }
+                aria-label={
+                  isTranscribing
+                    ? "Mengubah suara menjadi teks"
+                    : isDictating
+                    ? "Berhenti merekam suara"
+                    : "Dikte suara ke teks"
+                }
               >
-                {isDictating ? (
+                {isTranscribing ? (
+                  <Loader2 className="w-4.5 h-4.5 sm:w-5 sm:h-5 animate-spin" />
+                ) : isDictating ? (
                   <Square className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
                 ) : (
                   <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5" strokeWidth={2.1} />
@@ -5898,18 +5905,18 @@ export default function Home() {
           </div>
         ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || activeView === "videographer_admin" || isHalamanActive ? null : (
           <div className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch">
-            {/* Top App Bar (Pure Floating Controls: absolute top-0, zero clipping barrier) */}
-            <header className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3 pt-[max(1rem,env(safe-area-inset-top))] bg-transparent pointer-events-none ${
+            {/* Top App Bar (Normal flex flow di atas scroll container, nol blur & nol overlap) */}
+            <header className={`relative shrink-0 w-full z-20 flex items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-2 bg-transparent ${
               isDark ? "text-white" : "text-zinc-900"
             }`}>
-              <div className="flex items-center gap-2.5 pointer-events-auto">
-                {/* 3-line hamburger menu button on the LEFT (crisp circle, tanpa blur, jelas di mobile) */}
+              <div className="flex items-center gap-2.5">
+                {/* 3-line hamburger menu button on the LEFT (tajam, solid, tanpa blur/bayangan kabur) */}
                 <button
                   onClick={() => setSidebarOpen((prev) => !prev)}
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
                     isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
-                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                   }`}
                   title="Menu Panel"
                   aria-label="Menu Panel"
@@ -5920,7 +5927,7 @@ export default function Home() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2.5 pointer-events-auto">
+              <div className="flex items-center gap-2.5">
                 {/* Share Project Button (disembunyikan saat Obrolan Sementara aktif) */}
                 {messages.length > 0 && !isTemporaryChat && (
                   <button
@@ -5941,10 +5948,10 @@ export default function Home() {
                       setSharingSession(cur);
                       setShowShareModal(true);
                     }}
-                    className={`flex h-11 sm:h-12 px-3.5 sm:px-4 items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-11 sm:h-12 px-3.5 sm:px-4 items-center justify-center gap-1.5 rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
-                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                     }`}
                     title="Bagikan Project (Share)"
                     aria-label="Bagikan Project"
@@ -5960,10 +5967,10 @@ export default function Home() {
                 {messages.length > 0 && !isTemporaryChat && (
                   <button
                     onClick={newChat}
-                    className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
+                    className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 animate-in fade-in-0 duration-200 ${
                       isDark
-                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
-                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
+                        ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                        : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                     }`}
                     title="New Chat"
                     aria-label="New Chat"
@@ -5981,14 +5988,14 @@ export default function Home() {
                   aria-pressed={isTemporaryChat}
                   title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
                   aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
-                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
                     isTemporaryChat
                       ? isDark
-                        ? "bg-white text-black hover:bg-zinc-200 border border-white shadow-white/20"
-                        : "bg-black text-white hover:bg-zinc-800 border border-black shadow-black/20"
+                        ? "bg-white text-black hover:bg-zinc-200 border border-white"
+                        : "bg-black text-white hover:bg-zinc-800 border border-black"
                       : isDark
-                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/20 text-white shadow-black/50"
-                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950 shadow-zinc-900/15"
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white"
+                      : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                   }`}
                 >
                   <MessageCircleDashed className="w-6 h-6" strokeWidth={2.1} />
@@ -6011,10 +6018,10 @@ export default function Home() {
                 }
               : undefined
           }
-          className={`h-full w-full overflow-y-auto min-h-0 px-3.5 sm:px-6 flex flex-col ${
+          className={`flex-1 w-full overflow-y-auto min-h-0 px-3.5 sm:px-6 flex flex-col pt-2 sm:pt-3 ${
             messages.length === 0
-              ? "pt-3 sm:pt-4 pb-32 sm:pb-36"
-              : "pt-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] pb-36 sm:pb-40"
+              ? "pb-32 sm:pb-36"
+              : "pb-36 sm:pb-40"
           }`}
         >
           <div className={`mx-auto max-w-3xl w-full ${messages.length === 0 ? "flex-1 flex flex-col items-center justify-center my-auto" : "space-y-4 sm:space-y-6"}`}>
@@ -6062,9 +6069,20 @@ export default function Home() {
               </div>
             )}
 
-            {/* ─── HERO / EMPTY STATE (Pure Star Icon without Box, Centered) ─── */}
+            {/* ─── HERO / EMPTY STATE (Animated Avatar without Box, Centered) ─── */}
             {messages.length === 0 && (isTemporaryChat ? (
               <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-4 sm:translate-y-8 md:translate-y-10 px-4">
+                <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
+                  <Avatar
+                    size="md"
+                    shape="circle"
+                    blinking={true}
+                    lookAround={true}
+                    isDark={isDark}
+                    color="theme"
+                    className="hover:scale-105 transition-transform select-none"
+                  />
+                </div>
                 <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
                   Obrolan Sementara
                 </p>
