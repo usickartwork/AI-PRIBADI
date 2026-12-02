@@ -2209,6 +2209,8 @@ export default function Home() {
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const cornerMasksRef = useRef<HTMLDivElement | null>(null);
   const seamBridgeRef = useRef<HTMLDivElement | null>(null);
+  const topCornerRef = useRef<SVGSVGElement | null>(null);
+  const bottomCornerRef = useRef<SVGSVGElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
   const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarOpenRef = useRef<boolean>(sidebarOpen);
@@ -2426,6 +2428,16 @@ export default function Home() {
       el.style.removeProperty("--backdrop-to");
       el.style.removeProperty("--drawer-dur");
     }
+    for (const el of [topCornerRef.current, bottomCornerRef.current]) {
+      if (!el) continue;
+      el.style.animation = "";
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.removeProperty("--corner-from-scale");
+      el.style.removeProperty("--corner-to-scale");
+      el.style.removeProperty("--corner-dur");
+      el.style.removeProperty("--corner-delay");
+    }
   }, []);
 
   // Pastikan inline style selalu bersih saat state sidebarOpen berubah (kecuali saat animasi snap masih berlangsung)
@@ -2474,6 +2486,22 @@ export default function Home() {
       return fallback;
     };
 
+    const CORNER_HOLD_THRESHOLD = 0.35;
+    const CORNER_OPACITY_THRESHOLD = 0.16;
+
+    const getCornerScale = (progress: number) => {
+      const clamped = Math.max(0, Math.min(1, progress));
+      if (clamped >= CORNER_HOLD_THRESHOLD) return 1;
+      const t = clamped / CORNER_HOLD_THRESHOLD;
+      return Math.max(0.001, t * (2 - t));
+    };
+
+    const getCornerOpacity = (progress: number) => {
+      const clamped = Math.max(0, Math.min(1, progress));
+      if (clamped >= CORNER_OPACITY_THRESHOLD) return 1;
+      return clamped / CORNER_OPACITY_THRESHOLD;
+    };
+
     const beginDragStyles = () => {
       document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
@@ -2503,11 +2531,18 @@ export default function Home() {
         el.style.animation = "none";
         el.style.transition = "none";
       }
+      for (const el of [topCornerRef.current, bottomCornerRef.current]) {
+        if (!el) continue;
+        el.style.animation = "none";
+        el.style.transition = "none";
+      }
     };
 
     const applyDragPositions = (currentPos: number, drawerWidth: number) => {
       const clamped = Math.max(0, Math.min(currentPos, drawerWidth));
       const progress = drawerWidth > 0 ? clamped / drawerWidth : 0;
+      const cornerScale = getCornerScale(progress);
+      const cornerOpacity = getCornerOpacity(progress);
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
@@ -2522,10 +2557,16 @@ export default function Home() {
         backdrop.style.opacity = String(progress);
       }
       if (cornerMasksRef.current) {
-        cornerMasksRef.current.style.opacity = String(progress);
+        cornerMasksRef.current.style.opacity = String(cornerOpacity);
       }
       if (seamBridgeRef.current) {
-        seamBridgeRef.current.style.opacity = String(progress);
+        seamBridgeRef.current.style.opacity = String(cornerOpacity);
+      }
+      if (topCornerRef.current) {
+        topCornerRef.current.style.transform = `scale3d(${cornerScale}, ${cornerScale}, 1)`;
+      }
+      if (bottomCornerRef.current) {
+        bottomCornerRef.current.style.transform = `scale3d(${cornerScale}, ${cornerScale}, 1)`;
       }
     };
 
@@ -2788,13 +2829,77 @@ export default function Home() {
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
       }
+      const fromCornerScale = getCornerScale(fromProgress);
+      const fromCornerOpacity = getCornerOpacity(fromProgress);
+
+      let scaleDelay = 0;
+      let scaleDur = animDuration;
+      let scaleEasing = "cubic-bezier(0.25, 0.46, 0.45, 0.94)";
+      let skipScaleAnim = false;
+
+      let opacityDelay = 0;
+      let opacityDur = animDuration;
+      let skipOpacityAnim = false;
+
+      if (shouldOpen) {
+        scaleEasing = "cubic-bezier(0.22, 1, 0.36, 1)";
+        if (fromCornerScale >= 0.999) {
+          skipScaleAnim = true;
+        } else {
+          const remToThreshold = Math.max(
+            0.05,
+            (CORNER_HOLD_THRESHOLD - fromProgress) / Math.max(0.05, 1 - fromProgress),
+          );
+          scaleDur = Math.max(
+            150,
+            Math.min(Math.round(animDuration * 0.62), Math.round(animDuration * remToThreshold * 1.55)),
+          );
+        }
+        if (fromCornerOpacity >= 0.999) {
+          skipOpacityAnim = true;
+        } else {
+          opacityDur = Math.max(110, Math.min(180, Math.round(animDuration * 0.38)));
+        }
+      } else {
+        if (fromProgress > CORNER_HOLD_THRESHOLD) {
+          const holdFrac = (fromProgress - CORNER_HOLD_THRESHOLD) / Math.max(0.01, fromProgress);
+          scaleDelay = Math.round(animDuration * Math.min(0.45, holdFrac * 0.65));
+          scaleDur = Math.max(140, animDuration - scaleDelay);
+        }
+        if (fromProgress > CORNER_OPACITY_THRESHOLD) {
+          const opHoldFrac = (fromProgress - CORNER_OPACITY_THRESHOLD) / Math.max(0.01, fromProgress);
+          opacityDelay = Math.round(animDuration * Math.min(0.62, opHoldFrac * 0.72));
+          opacityDur = Math.max(110, animDuration - opacityDelay);
+        }
+      }
+
       for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
         if (!el) continue;
         el.style.transition = "none";
-        el.style.setProperty("--backdrop-from", String(fromProgress));
-        el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-        el.style.setProperty("--drawer-dur", `${animDuration}ms`);
-        el.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
+        if (skipOpacityAnim) {
+          el.style.animation = "none";
+          el.style.opacity = "1";
+        } else {
+          el.style.setProperty("--backdrop-from", String(fromCornerOpacity));
+          el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
+          el.style.setProperty("--drawer-dur", `${opacityDur}ms`);
+          el.style.animation = `drawerBackdropFade var(--drawer-dur) ${scaleEasing} ${opacityDelay}ms both`;
+        }
+      }
+
+      for (const el of [topCornerRef.current, bottomCornerRef.current]) {
+        if (!el) continue;
+        el.style.transition = "none";
+        if (skipScaleAnim) {
+          el.style.animation = "none";
+          el.style.transform = "scale3d(1, 1, 1)";
+        } else {
+          el.style.setProperty("--corner-from-scale", String(fromCornerScale));
+          el.style.setProperty("--corner-to-scale", shouldOpen ? "1" : "0.001");
+          el.style.setProperty("--corner-dur", `${scaleDur}ms`);
+          el.style.setProperty("--corner-delay", `${scaleDelay}ms`);
+          el.style.animation = `drawerCornerScale var(--corner-dur) ${scaleEasing} var(--corner-delay) both`;
+        }
       }
 
       sidebarOpenRef.current = shouldOpen;
@@ -6317,7 +6422,11 @@ export default function Home() {
           aria-hidden="true"
           className={`pointer-events-none absolute inset-y-0 -right-1 w-1.5 md:hidden ${
             isDark ? "bg-[#141414]" : "bg-white"
-          } transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
+          } transition-opacity max-md:will-change-[opacity] ${
+            sidebarOpen
+              ? "opacity-100 duration-[150ms] delay-0 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              : "opacity-0 duration-[170ms] delay-[230ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
+          }`}
         />
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem] overflow-hidden">
           {/* Brand & Logo Header */}
@@ -6929,13 +7038,26 @@ export default function Home() {
           ref={cornerMasksRef}
           data-drawer-corner-masks="true"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
-            sidebarOpen ? "opacity-100" : "opacity-0"
+          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity max-md:will-change-[opacity] ${
+            sidebarOpen
+              ? "opacity-100 duration-[150ms] delay-0 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              : "opacity-0 duration-[170ms] delay-[230ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
           }`}
         >
+          <div
+            className={`absolute inset-y-0 left-0 w-px ${
+              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
+            }`}
+          />
           <svg
+            ref={topCornerRef}
+            data-drawer-corner-svg="true"
             viewBox="0 0 38 38"
-            className="absolute top-0 left-0 w-[38px] h-[38px]"
+            className={`absolute top-0 left-0 w-[38px] h-[38px] origin-top-left transition-transform max-md:will-change-transform max-md:[backface-visibility:hidden] ${
+              sidebarOpen
+                ? "[transform:scale3d(1,1,1)] duration-[210ms] delay-0 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                : "[transform:scale3d(0.001,0.001,1)] duration-[240ms] delay-[160ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
+            }`}
             fill="none"
           >
             <path d="M0 0H38A38 38 0 0 0 0 38Z" fill={isDark ? "#141414" : "#ffffff"} />
@@ -6945,14 +7067,15 @@ export default function Home() {
               strokeWidth="1"
             />
           </svg>
-          <div
-            className={`absolute top-[38px] bottom-[38px] left-0 w-px ${
-              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
-            }`}
-          />
           <svg
+            ref={bottomCornerRef}
+            data-drawer-corner-svg="true"
             viewBox="0 0 38 38"
-            className="absolute bottom-0 left-0 w-[38px] h-[38px]"
+            className={`absolute bottom-0 left-0 w-[38px] h-[38px] origin-bottom-left transition-transform max-md:will-change-transform max-md:[backface-visibility:hidden] ${
+              sidebarOpen
+                ? "[transform:scale3d(1,1,1)] duration-[210ms] delay-0 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                : "[transform:scale3d(0.001,0.001,1)] duration-[240ms] delay-[160ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
+            }`}
             fill="none"
           >
             <path d="M0 38H38A38 38 0 0 1 0 0Z" fill={isDark ? "#141414" : "#ffffff"} />

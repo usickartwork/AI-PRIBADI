@@ -683,7 +683,16 @@ video::-webkit-media-controls-panel {
   }
 }
 
-html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]):not([data-drawer-corner-masks="true"]),
+@keyframes drawerCornerScale {
+  0% {
+    transform: scale3d(var(--corner-from-scale, 0.001), var(--corner-from-scale, 0.001), 1);
+  }
+  100% {
+    transform: scale3d(var(--corner-to-scale, 1), var(--corner-to-scale, 1), 1);
+  }
+}
+
+html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]):not([data-drawer-corner-masks="true"]):not([data-drawer-corner-svg="true"]),
 html[data-drawer-dragging="true"] aside *:not([data-drawer-seam-bridge="true"]) {
   animation-play-state: paused !important;
   backdrop-filter: none !important;
