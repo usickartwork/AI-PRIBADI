@@ -88,7 +88,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#121215" },
+    { media: "(prefers-color-scheme: light)", color: "#fafafc" },
+  ],
   interactiveWidget: "resizes-content",
 };
 
@@ -113,6 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   try {
                     var saved = localStorage.getItem('usick-theme');
                     var isDark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                    var color = isDark ? '#121215' : '#fafafc';
                     if (isDark) {
                       document.documentElement.classList.add('dark');
                       document.documentElement.style.colorScheme = 'dark';
@@ -120,6 +124,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       document.documentElement.classList.remove('dark');
                       document.documentElement.style.colorScheme = 'light';
                     }
+                    var metas = document.querySelectorAll('meta[name="theme-color"]');
+                    metas.forEach(function(m) {
+                      m.removeAttribute('media');
+                      m.setAttribute('content', color);
+                    });
                   } catch(e) {}
                 })();
               `,

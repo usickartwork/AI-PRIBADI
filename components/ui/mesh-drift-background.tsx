@@ -505,14 +505,15 @@ export function MeshDriftBackground({ isDark = true, paused = false }: { isDark?
   return (
     <canvas
       ref={canvasRef}
-      className="fixed pointer-events-none"
+      className="fixed inset-0 w-full h-full pointer-events-none"
       style={{
         position: "fixed",
-        top: "calc(-1 * env(safe-area-inset-top, 0px))",
-        left: "calc(-1 * env(safe-area-inset-left, 0px))",
-        width: "calc(100vw + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))",
-        height: "calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px))",
-        minHeight: "100dvh",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: "100%",
+        height: "100%",
         pointerEvents: "none",
         zIndex: 0,
       }}
