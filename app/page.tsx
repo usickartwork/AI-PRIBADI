@@ -2392,18 +2392,40 @@ export default function Home() {
     let touchStartY = 0;
     let dragStartClientX = 0;
     let dragStartOffset = 0;
+    let activeDrawerWidth = 280;
     let lastSampleX = 0;
     let lastSampleTime = 0;
     let prevSampleX = 0;
     let prevSampleTime = 0;
     let isTracking = false;
     let isDragging = false;
-    let animFrameId: number | null = null;
     let resetTimerId: ReturnType<typeof setTimeout> | null = null;
 
     const getDrawerWidth = () => {
-      if (typeof window === "undefined") return 300;
-      return Math.min(window.innerWidth * 0.84, 320);
+      if (typeof window === "undefined") return 280;
+      const measured = sidebarRef.current?.offsetWidth || 0;
+      return measured > 100 ? measured : Math.min(window.innerWidth * 0.75, 280);
+    };
+
+    const beginDragStyles = () => {
+      const sidebar = sidebarRef.current;
+      const main = mainRef.current;
+      const backdrop = backdropRef.current;
+
+      if (sidebar) {
+        sidebar.style.transition = "none";
+        sidebar.style.opacity = "1";
+        sidebar.style.visibility = "visible";
+        sidebar.style.pointerEvents = "auto";
+      }
+      if (main) {
+        main.style.transition = "none";
+      }
+      if (backdrop) {
+        backdrop.style.transition = "none";
+        backdrop.style.visibility = "visible";
+        backdrop.style.pointerEvents = "auto";
+      }
     };
 
     const applyDragPositions = (currentPos: number, drawerWidth: number) => {
@@ -2414,23 +2436,13 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
-        sidebar.style.transition = "none";
         sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
-        sidebar.style.opacity = "1";
-        sidebar.style.pointerEvents = progress > 0.05 ? "auto" : "none";
-        sidebar.style.visibility = "visible";
       }
-
       if (main) {
-        main.style.transition = "none";
         main.style.transform = `translate3d(${clamped}px, 0, 0)`;
       }
-
       if (backdrop) {
-        backdrop.style.transition = "none";
         backdrop.style.opacity = String(progress);
-        backdrop.style.pointerEvents = progress > 0.02 ? "auto" : "none";
-        backdrop.style.visibility = progress > 0 ? "visible" : "hidden";
       }
     };
 
@@ -2490,40 +2502,30 @@ export default function Home() {
     const handleTouchMove = (e: TouchEvent) => {
       if (!isTracking || typeof window === "undefined" || window.innerWidth >= 768) return;
 
-      const selection = window.getSelection();
-      const hasActiveSelection =
-        !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
-      if (hasActiveSelection) {
-        if (isDragging) {
-          clearDragStyles();
-        }
-        isTracking = false;
-        isDragging = false;
-        return;
-      }
-
       const touch = e.touches[0];
       const deltaX = touch.clientX - touchStartX;
       const deltaY = Math.abs(touch.clientY - touchStartY);
-      const drawerWidth = getDrawerWidth();
 
       if (!isDragging) {
         const dist = Math.hypot(deltaX, deltaY);
-        if (dist < 8) return;
+        if (dist < 6) return;
 
-        if (deltaY > Math.abs(deltaX) * 1.25) {
+        if (deltaY > Math.abs(deltaX) * 1.2) {
           isTracking = false;
           return;
         }
 
-        if (!sidebarOpen && deltaX > 8) {
+        activeDrawerWidth = getDrawerWidth();
+        if (!sidebarOpen && deltaX > 6) {
           isDragging = true;
           dragStartClientX = touch.clientX;
           dragStartOffset = 0;
-        } else if (sidebarOpen && deltaX < -8) {
+          beginDragStyles();
+        } else if (sidebarOpen && deltaX < -6) {
           isDragging = true;
           dragStartClientX = touch.clientX;
-          dragStartOffset = drawerWidth;
+          dragStartOffset = activeDrawerWidth;
+          beginDragStyles();
         } else if (!sidebarOpen && deltaX < -15) {
           isTracking = false;
           return;
@@ -2536,7 +2538,7 @@ export default function Home() {
         if (e.cancelable) e.preventDefault();
 
         const now = performance.now();
-        if (now - lastSampleTime > 20) {
+        if (now - lastSampleTime > 16) {
           prevSampleX = lastSampleX;
           prevSampleTime = lastSampleTime;
           lastSampleX = touch.clientX;
@@ -2545,13 +2547,11 @@ export default function Home() {
 
         const currentPos = Math.max(
           0,
-          Math.min(dragStartOffset + (touch.clientX - dragStartClientX), drawerWidth)
+          Math.min(dragStartOffset + (touch.clientX - dragStartClientX), activeDrawerWidth)
         );
 
-        if (animFrameId) cancelAnimationFrame(animFrameId);
-        animFrameId = requestAnimationFrame(() => {
-          applyDragPositions(currentPos, drawerWidth);
-        });
+        // Sinkron langsung di frame input (0ms rAF lag) agar 1:1 menempel dengan jari
+        applyDragPositions(currentPos, activeDrawerWidth);
       }
     };
 
@@ -2576,7 +2576,7 @@ export default function Home() {
 
       const touch = e.changedTouches[0];
       const now = performance.now();
-      const drawerWidth = getDrawerWidth();
+      const drawerWidth = activeDrawerWidth || getDrawerWidth();
       const currentPos = Math.max(
         0,
         Math.min(dragStartOffset + (touch.clientX - dragStartClientX), drawerWidth)
@@ -2594,12 +2594,10 @@ export default function Home() {
         shouldOpen = progress >= 0.45;
       }
 
-      if (animFrameId) cancelAnimationFrame(animFrameId);
-
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
-      const animDuration = 280; // ms
+      const animDuration = 260; // ms
       const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
       isSnapAnimatingRef.current = true;
@@ -2649,7 +2647,6 @@ export default function Home() {
       document.removeEventListener("touchend", handleTouchEnd);
       document.removeEventListener("touchcancel", handleTouchEnd);
       document.removeEventListener("selectionchange", handleSelectionChange);
-      if (animFrameId) cancelAnimationFrame(animFrameId);
       if (resetTimerId) clearTimeout(resetTimerId);
     };
   }, [user, sidebarOpen, settingsOpen, activeView, clearDragStyles]);
@@ -6104,9 +6101,9 @@ export default function Home() {
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[84vw] max-w-[320px] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[75vw] max-w-[280px] flex-col border-r ${
           isDark
-            ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
+            ? "border-neutral-800 bg-[#151515] text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
         } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform md:static ${
           sidebarOpen
@@ -6715,8 +6712,12 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
-          sidebarOpen ? "max-md:translate-x-[min(84vw,320px)]" : "max-md:translate-x-0"
+        className={`relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden shadow-none max-md:border-l md:border-0 ${
+          isDark
+            ? "max-md:bg-[#0d0d0d] max-md:border-neutral-800/90 md:bg-transparent"
+            : "max-md:bg-[#fafafc] max-md:border-zinc-200/90 md:bg-transparent"
+        } max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform ${
+          sidebarOpen ? "max-md:translate-x-[min(75vw,280px)]" : "max-md:translate-x-0"
         }`}
       >
         {/* Mobile Tap-to-Close Overlay (ikut tergeser bersama main agar panel samping selalu jernih & tidak tertimpa) */}
