@@ -6270,11 +6270,11 @@ export default function Home() {
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[78vw] max-w-[300px] flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-50 flex max-md:w-[78vw] max-md:max-w-[300px] md:max-w-none flex-col border-r ${
           isDark
             ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static ${
+        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] md:duration-300 md:ease-[cubic-bezier(0.16,1,0.3,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static md:shrink-0 ${
           sidebarOpen
             ? "max-md:[transform:translate3d(0,0,0)] opacity-100 pointer-events-auto md:w-72 lg:w-80 md:[transform:none]"
             : "max-md:[transform:translate3d(-100%,0,0)] max-md:opacity-100 pointer-events-none md:[transform:none] md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
