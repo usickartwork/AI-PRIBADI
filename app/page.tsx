@@ -15,7 +15,7 @@ import {
   int16ToBase64,
   sanitizeTranscriptText,
 } from "@/lib/voice-pcm";
-import { HatGlasses, Loader2, Mic, PanelLeft, Square } from "lucide-react";
+import { HatGlasses, Loader2, Mic, Square } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -2378,6 +2378,9 @@ export default function Home() {
   }, []);
 
   const clearDragStyles = useCallback(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.removeAttribute("data-drawer-dragging");
+    }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
     }
@@ -2409,7 +2412,7 @@ export default function Home() {
     }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive 1:1 mobile push-drawer controller (panel & halaman chat bergeser bersamaan ala Kimi/ChatGPT, 0ms rAF lag)
+  // Interactive 1:1 GPU push-drawer controller (translate3d + rAF vsync + zero mid-snap re-render untuk 60 FPS mulus)
   useEffect(() => {
     if (!user) return;
 
@@ -2424,20 +2427,22 @@ export default function Home() {
     let prevSampleTime = 0;
     let isTracking = false;
     let isDragging = false;
+    let dragRafId = 0;
+    let pendingDragPos = 0;
 
     const getDrawerWidth = () => {
       if (typeof window === "undefined") return 300;
-      const measured = sidebarRef.current?.offsetWidth || 0;
+      const measured = sidebarRef.current?.clientWidth || 0;
       return measured > 100 ? measured : Math.min(window.innerWidth * 0.78, 300);
     };
 
     const getLiveMainOffsetX = (fallback: number) => {
       try {
         if (mainRef.current) {
-          const val = getComputedStyle(mainRef.current).translate;
+          const val = getComputedStyle(mainRef.current).transform;
           if (val && val !== "none") {
-            const parsed = parseFloat(val);
-            if (Number.isFinite(parsed)) return parsed;
+            const matrix = new DOMMatrixReadOnly(val);
+            if (Number.isFinite(matrix.m41)) return matrix.m41;
           }
         }
       } catch {}
@@ -2445,6 +2450,7 @@ export default function Home() {
     };
 
     const beginDragStyles = () => {
+      document.documentElement.setAttribute("data-drawer-dragging", "true");
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: true }));
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
@@ -2474,14 +2480,23 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
-        sidebar.style.translate = `${clamped - drawerWidth}px 0`;
+        sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
       }
       if (main) {
-        main.style.translate = `${clamped}px 0`;
+        main.style.transform = `translate3d(${clamped}px, 0, 0)`;
       }
       if (backdrop) {
         backdrop.style.opacity = String(progress);
       }
+    };
+
+    const scheduleDragPositions = (currentPos: number) => {
+      pendingDragPos = currentPos;
+      if (dragRafId !== 0) return;
+      dragRafId = window.requestAnimationFrame(() => {
+        dragRafId = 0;
+        applyDragPositions(pendingDragPos, activeDrawerWidth);
+      });
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -2503,7 +2518,7 @@ export default function Home() {
       }
 
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable='true'], [data-no-sidebar-swipe]")) {
+      if (target?.closest("input, textarea, [contenteditable='true'], [data-no-sidebar-swipe], [data-scrubber], [role='slider']")) {
         isTracking = false;
         return;
       }
@@ -2519,6 +2534,10 @@ export default function Home() {
       if (snapResetTimerRef.current) {
         clearTimeout(snapResetTimerRef.current);
         snapResetTimerRef.current = null;
+      }
+      if (dragRafId !== 0) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = 0;
       }
 
       const touch = e.touches[0];
@@ -2539,6 +2558,10 @@ export default function Home() {
       const hasActiveSelection =
         !!selection && (!selection.isCollapsed || (selection.toString() || "").trim().length > 0);
       if (hasActiveSelection) {
+        if (dragRafId !== 0) {
+          cancelAnimationFrame(dragRafId);
+          dragRafId = 0;
+        }
         if (isDragging) {
           isSnapAnimatingRef.current = false;
           clearDragStyles();
@@ -2615,8 +2638,7 @@ export default function Home() {
           Math.min(dragStartOffset + (touch.clientX - dragStartClientX), activeDrawerWidth)
         );
 
-        // Sinkron langsung di frame input (0ms rAF lag) agar 1:1 menempel dengan jari
-        applyDragPositions(currentPos, activeDrawerWidth);
+        scheduleDragPositions(currentPos);
       }
     };
 
@@ -2626,6 +2648,10 @@ export default function Home() {
 
       if (!isDragging) return;
       isDragging = false;
+      if (dragRafId !== 0) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = 0;
+      }
       justDraggedRef.current = true;
       setTimeout(() => {
         justDraggedRef.current = false;
@@ -2649,7 +2675,6 @@ export default function Home() {
       );
       const progress = drawerWidth > 0 ? currentPos / drawerWidth : 0;
 
-      // Hitung kecepatan sesaat (~80ms terakhir) agar menahan jari di tengah lalu melepas tetap akurat
       const dt = Math.max(12, now - prevSampleTime);
       const instantVelocityX = (touch.clientX - prevSampleX) / dt; // px/ms
 
@@ -2663,22 +2688,22 @@ export default function Home() {
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
-      const animDuration = 260; // ms
+      const animDuration = 240; // ms
       const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
       isSnapAnimatingRef.current = true;
 
       if (sidebar) {
-        sidebar.style.transition = `translate ${animDuration}ms ${easing}`;
-        sidebar.style.translate = shouldOpen ? "0px 0" : "-100% 0";
+        sidebar.style.transition = `transform ${animDuration}ms ${easing}`;
+        sidebar.style.transform = shouldOpen ? "translate3d(0px, 0, 0)" : "translate3d(-100%, 0, 0)";
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
       }
 
       if (main) {
-        main.style.transition = `translate ${animDuration}ms ${easing}`;
-        main.style.translate = shouldOpen ? `${drawerWidth}px 0` : "0px 0";
+        main.style.transition = `transform ${animDuration}ms ${easing}`;
+        main.style.transform = shouldOpen ? `translate3d(${drawerWidth}px, 0, 0)` : "translate3d(0px, 0, 0)";
       }
 
       if (backdrop) {
@@ -2689,14 +2714,16 @@ export default function Home() {
       }
 
       sidebarOpenRef.current = shouldOpen;
-      setSidebarOpen(shouldOpen);
 
       if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
       snapResetTimerRef.current = setTimeout(() => {
         snapResetTimerRef.current = null;
         isSnapAnimatingRef.current = false;
-        clearDragStyles();
-      }, animDuration + 30);
+        setSidebarOpen(shouldOpen);
+        window.requestAnimationFrame(() => {
+          clearDragStyles();
+        });
+      }, animDuration + 16);
     };
 
     document.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -2706,6 +2733,7 @@ export default function Home() {
     document.addEventListener("selectionchange", handleSelectionChange);
 
     return () => {
+      if (dragRafId !== 0) cancelAnimationFrame(dragRafId);
       document.removeEventListener("touchstart", handleTouchStart);
       document.removeEventListener("touchmove", handleTouchMove);
       document.removeEventListener("touchend", handleTouchEnd);
@@ -6182,18 +6210,18 @@ export default function Home() {
           <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-x-clip overflow-y-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
-      {/* ─── SIDEBAR (Push-Drawer 1:1 ala Kimi/ChatGPT: menggeser halaman chat ke kanan tanpa mengubah desain) ─── */}
+      {/* ─── SIDEBAR (Push-Drawer 1:1 ala Kimi/ChatGPT: GPU translate3d 60 FPS) ─── */}
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
         className={`fixed inset-y-0 left-0 z-50 flex w-[78vw] max-w-[300px] flex-col border-r ${
           isDark
-            ? "border-neutral-800/90 bg-[#141414]/95 text-zinc-200"
+            ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden transition-transform md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] md:static ${
+        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static ${
           sidebarOpen
-            ? "translate-x-0 opacity-100 pointer-events-auto md:w-72 lg:w-80"
-            : "-translate-x-full max-md:opacity-100 pointer-events-none md:translate-x-0 md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "max-md:[transform:translate3d(0,0,0)] opacity-100 pointer-events-auto md:w-72 lg:w-80 md:[transform:none]"
+            : "max-md:[transform:translate3d(-100%,0,0)] max-md:opacity-100 pointer-events-none md:[transform:none] md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem]">
@@ -6797,8 +6825,8 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] ${
-          sidebarOpen ? "max-md:translate-x-[min(78vw,300px)]" : "max-md:translate-x-0"
+        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-[240ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] ${
+          sidebarOpen ? "max-md:[transform:translate3d(min(78vw,300px),0,0)]" : "max-md:[transform:translate3d(0,0,0)]"
         }`}
       >
         {/* Overlay ketuk-tutup di atas halaman utama (ikut bergeser bersama main, menyisakan halaman chat terlihat jelas) */}
@@ -6813,10 +6841,11 @@ export default function Home() {
               snapResetTimerRef.current = null;
             }
             isSnapAnimatingRef.current = false;
+            sidebarOpenRef.current = false;
             clearDragStyles();
             setSidebarOpen(false);
           }}
-          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-300 max-md:will-change-[opacity] ${
+          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-[240ms] max-md:will-change-[opacity] ${
             sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
           }`}
           aria-hidden="true"
@@ -7123,7 +7152,9 @@ export default function Home() {
                   title="Menu Panel"
                   aria-label="Menu Panel"
                 >
-                  <PanelLeft className="w-6 h-6" strokeWidth={2} />
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" d="M4 9h16M4 15h10" />
+                  </svg>
                 </button>
               </div>
 

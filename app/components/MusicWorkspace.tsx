@@ -7282,6 +7282,7 @@ export function MusicWorkspace({
               </div>
             ) : (
               <div
+                data-no-sidebar-swipe="true"
                 className={`w-full h-1.5 cursor-pointer overflow-hidden relative ${isDark ? "bg-white/10" : "bg-black/10"}`}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -7708,6 +7709,7 @@ export function MusicWorkspace({
                 <div className="w-full flex items-center gap-2.5 text-[11px] font-mono text-zinc-500">
                   <span>{Math.floor(effectiveCurrentTime / 60)}:{String(Math.floor(effectiveCurrentTime % 60)).padStart(2, "0")}</span>
                   <div
+                    data-no-sidebar-swipe="true"
                     className={`flex-1 h-1.5 rounded-full relative overflow-hidden cursor-pointer ${
                       isDark ? "bg-white/10" : "bg-black/10"
                     }`}
@@ -7804,8 +7806,8 @@ export function MusicWorkspace({
                 />
               )}
 
-              {/* Volume control */}
-              <div className="flex items-center gap-2 shrink-0">
+                {/* Volume control */}
+              <div data-no-sidebar-swipe="true" className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={toggleMute}
@@ -7855,6 +7857,7 @@ export function MusicWorkspace({
       {showMobilePlayer && activeTrack && (
         <div
           ref={mobilePlayerRef}
+          data-no-sidebar-swipe="true"
           className={`fixed inset-0 z-50 sm:hidden flex flex-col transition-all duration-300 animate-in slide-in-from-bottom overflow-hidden overscroll-none touch-none select-none ${
             isDark ? "bg-[#121215] text-white" : "bg-[#fafafc] text-zinc-900"
           }`}
@@ -8350,9 +8353,10 @@ export function MusicWorkspace({
                 const displayPlaybackTime = isScrubbing && scrubTime !== null ? scrubTime : effectiveCurrentTime;
                 const displayProgressPct = Math.max(0, Math.min(1, displayPlaybackTime / Math.max(effectiveDuration, 1)));
                 return (
-                  <div className="space-y-1.5 pt-1 select-none">
+                  <div data-no-sidebar-swipe="true" className="space-y-1.5 pt-1 select-none">
                     <div
                       data-scrubber="true"
+                      data-no-sidebar-swipe="true"
                       onPointerDown={handleScrubberPointerDown}
                       onPointerMove={handleScrubberPointerMove}
                       onPointerUp={handleScrubberPointerUp}
