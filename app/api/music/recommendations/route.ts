@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
         limit: requestedLimit,
       });
       const tracks = ranked.map((r) => r.item);
-      await enrichTracksWithYouTubeAudio(tracks, 8);
+      await enrichTracksWithYouTubeAudio(tracks, 20);
       const generatedAt = new Date().toISOString();
 
       if (userId && tracks.length >= 12) {
@@ -244,7 +244,7 @@ export async function GET(req: NextRequest) {
       sessionRecentKeys,
     });
     const autoTracks = rankedAuto.map((r) => r.item);
-    await enrichTracksWithYouTubeAudio(autoTracks, 6);
+    await enrichTracksWithYouTubeAudio(autoTracks, 12);
 
     return NextResponse.json({
       success: true,

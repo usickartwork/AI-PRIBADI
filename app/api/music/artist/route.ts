@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSpotifyTokenWithMetadata, markSpotifyKeyRateLimited } from "@/lib/spotifyServer";
 import { mapSpotifyTrack, mapSpotifyAlbum, ArtistProfileData, MusicItem, normalizeGenreTag } from "@/lib/music";
 import { BoundedLRUCache, mapITunesCatalogTrack, recordArtistGenresInCache } from "@/lib/musicTasteServer";
+import { enrichTracksWithYouTubeAudio } from "@/lib/youtubeAudioServer";
 
 const artistProfileCache = new BoundedLRUCache<
   string,
@@ -292,6 +293,8 @@ export async function GET(req: NextRequest) {
               })
               .map(mapSpotifyAlbum);
 
+            await enrichTracksWithYouTubeAudio(topTracks, 12);
+
             const profileData: ArtistProfileData = {
               id: `spotify:artist:${artistJson.id}`,
               spotifyId: artistJson.id,
@@ -320,6 +323,9 @@ export async function GET(req: NextRequest) {
     // Berfungsi saat Spotify terkena 429 rate limit atau nama artis dari iTunes search
     console.log(`[music/artist] Menggunakan Fallback Engine untuk artis: "${targetSearchName}"`);
     const fallbackData = await fetchArtistFallback(targetSearchName);
+    if (fallbackData.topTracks.length > 0) {
+      await enrichTracksWithYouTubeAudio(fallbackData.topTracks, 12);
+    }
     if (fallbackData.genres.length > 0) {
       recordArtistGenresInCache(undefined, fallbackData.genres, targetSearchName);
     }

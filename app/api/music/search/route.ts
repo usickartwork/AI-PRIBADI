@@ -465,7 +465,7 @@ export async function GET(req: NextRequest) {
     }
 
     const enrichedTracks = await enrichTracksWithArtistGenres(tracks);
-    await enrichTracksWithYouTubeAudio(enrichedTracks, 6);
+    await enrichTracksWithYouTubeAudio(enrichedTracks, 24);
     const resultData = { tracks: enrichedTracks, artists, albums, playlists };
 
     // Simpan ke bounded LRU cache jika menghasilkan lagu yang cukup

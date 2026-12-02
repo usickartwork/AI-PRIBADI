@@ -869,6 +869,14 @@ export function MusicWorkspace({
   const userRequestedPauseRef = useRef<boolean>(false);
   const isPlayingRef = useRef<boolean>(isPlaying);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  const volumeRef = useRef<number>(volume);
+  useEffect(() => { volumeRef.current = volume; }, [volume]);
+  const isMutedRef = useRef<boolean>(isMuted);
+  useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+  const hasYtPlayedOnceRef = useRef<boolean>(false);
+  const hasCuedWarmupRef = useRef<boolean>(false);
+  const autoplayBlockedRef = useRef<boolean>(false);
+  const inflightResolveMapRef = useRef<Map<string, Promise<{ videoId: string; startSeconds: number } | null>>>(new Map());
 
   // Synchronized Lyrics State & High-Performance Playback Clock
   const [showLyrics, setShowLyrics] = useState(false);
@@ -1117,7 +1125,7 @@ export function MusicWorkspace({
               isYtReadyRef.current = true;
               setIsYtReady(true);
               try {
-                event.target.setVolume(volume * 100);
+                event.target.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
               } catch {}
               if (pendingVideoIdRef.current) {
                 const vid = pendingVideoIdRef.current;
@@ -1125,6 +1133,10 @@ export function MusicWorkspace({
                 pendingVideoIdRef.current = null;
                 try {
                   if (opts.autoPlay) {
+                    try {
+                      if (!isMutedRef.current) event.target.unMute();
+                      event.target.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
+                    } catch {}
                     event.target.loadVideoById({
                       videoId: vid,
                       startSeconds: opts.startSeconds || 0,
@@ -1141,10 +1153,20 @@ export function MusicWorkspace({
                 } catch (loadErr) {
                   console.warn("ytPlayer onReady initial load error:", loadErr);
                 }
+              } else if (!currentTrackRef.current && !hasCuedWarmupRef.current) {
+                // Warm up the hidden YouTube IFrame media pipeline silently before first click
+                hasCuedWarmupRef.current = true;
+                try {
+                  event.target.mute();
+                  if (typeof event.target.cueVideoById === "function") {
+                    event.target.cueVideoById({ videoId: "lABZ_-uhC0E", startSeconds: 0 });
+                  }
+                } catch {}
               }
             },
             onAutoplayBlocked: () => {
               console.warn("[YT onAutoplayBlocked]: Autoplay blocked by mobile browser policy.");
+              autoplayBlockedRef.current = true;
               setIsPlaying(false);
               isPlayingRef.current = false;
             },
@@ -1164,6 +1186,12 @@ export function MusicWorkspace({
                   } catch {}
                   return;
                 }
+                if (isResolvingAudioRef.current) {
+                  // Muted warmup unlock is running while fetching the real track's videoId
+                  return;
+                }
+                hasYtPlayedOnceRef.current = true;
+                autoplayBlockedRef.current = false;
                 setIsPlaying(true);
                 userRequestedPauseRef.current = false;
                 try {
@@ -1197,7 +1225,7 @@ export function MusicWorkspace({
                     playbackClockRef.current.positionSeconds = event.target.getCurrentTime() || playbackClockRef.current.positionSeconds;
                   } catch {}
                   setIsPlaying(false);
-                } else if (!isResolvingAudioRef.current) {
+                } else if (!isResolvingAudioRef.current && !autoplayBlockedRef.current) {
                   // If YouTube transitioned to paused without user asking (e.g. transient buffering or video loading transition),
                   // auto-resume so the song starts immediately on the first click!
                   try {
@@ -1206,14 +1234,14 @@ export function MusicWorkspace({
                 }
               } else if (event.data === -1) {
                 // -1: UNSTARTED — If user tapped to play and not paused, attempt auto-start
-                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current) {
+                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current && !autoplayBlockedRef.current) {
                   try {
                     event.target.playVideo();
                   } catch {}
                 }
               } else if (event.data === 0) {
                 // If no track is selected or Live Radio is active, ignore YouTube track ended!
-                if (!hasActiveYtTrack) {
+                if (!hasActiveYtTrack || isResolvingAudioRef.current) {
                   return;
                 }
                 playbackClockRef.current.isPlaying = false;
@@ -1221,8 +1249,10 @@ export function MusicWorkspace({
                 handleTrackEnded();
               } else if (event.data === 5) {
                 // 5: CUED — Video is ready and cued. If playback was requested and not paused, start it!
-                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current) {
+                if (hasActiveYtTrack && !userRequestedPauseRef.current && !isResolvingAudioRef.current && !autoplayBlockedRef.current) {
                   try {
+                    if (!isMutedRef.current) event.target.unMute();
+                    event.target.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
                     event.target.playVideo();
                   } catch {}
                 }
@@ -1246,6 +1276,8 @@ export function MusicWorkspace({
                       track.youtubeVideoId = d.videoId;
                       setCurrentVideoId(d.videoId);
                       try {
+                        if (!isMutedRef.current) ytPlayerRef.current.unMute();
+                        ytPlayerRef.current.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
                         ytPlayerRef.current.loadVideoById({
                           videoId: d.videoId,
                           startSeconds: d.startSeconds || 0,
@@ -1259,8 +1291,8 @@ export function MusicWorkspace({
                       try {
                         audioRef.current.src = track.previewUrl;
                         audioRef.current.loop = false;
-                        audioRef.current.volume = isMuted ? 0 : volume;
-                        audioRef.current.muted = isMuted;
+                        audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current;
+                        audioRef.current.muted = isMutedRef.current;
                         audioRef.current.onended = () => handleTrackEnded();
                         audioRef.current.play().then(() => {
                           setIsPlaying(true);
@@ -1404,6 +1436,31 @@ export function MusicWorkspace({
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", handleVisibilityChange);
       }
+    };
+  }, []);
+
+  // Auto-recover immediately on next user gesture if initial YouTube autoplay was blocked (e.g. clicked before YT ready)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleUnlockGesture = () => {
+      if (!autoplayBlockedRef.current) return;
+      if (userRequestedPauseRef.current || !currentTrackRef.current || currentTrackRef.current.isLiveRadio) return;
+      if (ytPlayerRef.current && isYtReadyRef.current && typeof ytPlayerRef.current.playVideo === "function") {
+        autoplayBlockedRef.current = false;
+        try {
+          if (!isMutedRef.current) ytPlayerRef.current.unMute();
+          ytPlayerRef.current.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
+          ytPlayerRef.current.playVideo();
+          setIsPlaying(true);
+          isPlayingRef.current = true;
+        } catch {}
+      }
+    };
+    document.addEventListener("pointerdown", handleUnlockGesture, { capture: true, passive: true });
+    document.addEventListener("touchstart", handleUnlockGesture, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("pointerdown", handleUnlockGesture, { capture: true });
+      document.removeEventListener("touchstart", handleUnlockGesture, { capture: true });
     };
   }, []);
 
@@ -1973,35 +2030,57 @@ export function MusicWorkspace({
   }, [currentTrack, isMuted, volume]);
 
   // ─── Instant Audio Prefetcher (Resolves videoId in background on touchstart/hover) ─
-  const prefetchTrackAudio = useCallback((track: MusicItem) => {
-    if (!track || track.youtubeVideoId) return;
-    const pre = getClientPreloadedVideoId(track.title, track.artistNames.join(" "));
-    if (pre) {
-      track.youtubeVideoId = pre;
-      if (track.id) {
-        resolvedVideoIdsMapRef.current.set(track.id, { videoId: pre, startSeconds: 0 });
-      }
-      return;
-    }
-    if (track.id && resolvedVideoIdsMapRef.current.has(track.id)) return;
+  const resolveTrackAudio = useCallback((track: MusicItem): Promise<{ videoId: string; startSeconds: number } | null> => {
+    if (!track) return Promise.resolve(null);
+    const cacheKey = track.id || `${track.title}__${track.artistNames.join(" ")}`;
+    const existing = inflightResolveMapRef.current.get(cacheKey);
+    if (existing) return existing;
+
     const artist = track.artistNames.length > 0 ? track.artistNames.join(" ") : "";
-    fetch(
+    const req = fetch(
       `/api/music/play?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(artist)}&id=${encodeURIComponent(track.id)}`
     )
       .then((r) => r.json())
       .then((d) => {
         if (d?.success && d?.videoId) {
-          track.youtubeVideoId = d.videoId;
-          if (track.id) {
-            resolvedVideoIdsMapRef.current.set(track.id, {
-              videoId: d.videoId,
-              startSeconds: d.startSeconds || 0,
-            });
+          let resolvedId = String(d.videoId);
+          if (LEGACY_DIALOGUE_VIDEO_FIXES[resolvedId]) {
+            resolvedId = LEGACY_DIALOGUE_VIDEO_FIXES[resolvedId];
           }
+          const result = { videoId: resolvedId, startSeconds: Number(d.startSeconds) || 0 };
+          track.youtubeVideoId = resolvedId;
+          if (track.id) {
+            resolvedVideoIdsMapRef.current.set(track.id, result);
+          }
+          return result;
         }
+        return null;
       })
-      .catch(() => {});
+      .catch(() => null)
+      .finally(() => {
+        inflightResolveMapRef.current.delete(cacheKey);
+      });
+
+    inflightResolveMapRef.current.set(cacheKey, req);
+    return req;
   }, []);
+
+  const prefetchTrackAudio = useCallback(
+    (track: MusicItem) => {
+      if (!track || track.youtubeVideoId) return;
+      const pre = getClientPreloadedVideoId(track.title, track.artistNames.join(" "));
+      if (pre) {
+        track.youtubeVideoId = pre;
+        if (track.id) {
+          resolvedVideoIdsMapRef.current.set(track.id, { videoId: pre, startSeconds: 0 });
+        }
+        return;
+      }
+      if (track.id && resolvedVideoIdsMapRef.current.has(track.id)) return;
+      void resolveTrackAudio(track);
+    },
+    [resolveTrackAudio]
+  );
 
   // ─── Audio Playback Logic (100% Full Song Streaming) ───────────────────────
   const playTrack = useCallback(
@@ -2091,6 +2170,7 @@ export function MusicWorkspace({
       setCurrentTrack(track);
       setIsPlaying(shouldAutoPlay);
       userRequestedPauseRef.current = !shouldAutoPlay;
+      autoplayBlockedRef.current = false;
       setCurrentTime(startSec);
       loadedTrackIdRef.current = track.id;
       if (track.id) {
@@ -2119,13 +2199,6 @@ export function MusicWorkspace({
             audioRef.current.loop = true;
           }
           audioRef.current.play().catch(() => {});
-        } catch {}
-      }
-
-      // Immediately stop/pause previous YouTube audio so it never leaks sound while loading the new track
-      if (ytPlayerRef.current && typeof ytPlayerRef.current.pauseVideo === "function") {
-        try {
-          ytPlayerRef.current.pauseVideo();
         } catch {}
       }
 
@@ -2158,24 +2231,34 @@ export function MusicWorkspace({
       if (!videoId) {
         isResolvingAudioRef.current = true;
         setIsResolvingAudio(true);
+
+        // Synchronously consume the user gesture inside the YouTube IFrame while silent before async fetch,
+        // so Safari/Chrome unlock cross-origin autoplay on the very first click!
+        if (
+          shouldAutoPlay &&
+          !hasYtPlayedOnceRef.current &&
+          ytPlayerRef.current &&
+          isYtReadyRef.current &&
+          typeof ytPlayerRef.current.playVideo === "function"
+        ) {
+          try {
+            ytPlayerRef.current.mute();
+            ytPlayerRef.current.playVideo();
+            hasYtPlayedOnceRef.current = true;
+          } catch {}
+        } else if (ytPlayerRef.current && typeof ytPlayerRef.current.pauseVideo === "function") {
+          try {
+            ytPlayerRef.current.pauseVideo();
+          } catch {}
+        }
+
         try {
-          const artist = track.artistNames.length > 0 ? track.artistNames.join(" ") : "";
-          const res = await fetch(
-            `/api/music/play?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(artist)}&id=${encodeURIComponent(track.id)}`
-          );
-          const data = await res.json();
-          if (data.success && data.videoId) {
-            videoId = String(data.videoId);
-            track.youtubeVideoId = videoId;
-            if (track.id) {
-              resolvedVideoIdsMapRef.current.set(track.id, {
-                videoId: data.videoId,
-                startSeconds: data.startSeconds || 0,
-              });
-            }
+          const resolved = await resolveTrackAudio(track);
+          if (resolved && resolved.videoId) {
+            videoId = resolved.videoId;
             // If the resolved video has an intro dialogue/skit to skip and caller didn't pass custom seek
-            if (data.startSeconds && data.startSeconds > 0 && !options?.startSeconds) {
-              startSec = data.startSeconds;
+            if (resolved.startSeconds > 0 && !options?.startSeconds) {
+              startSec = resolved.startSeconds;
               setCurrentTime(startSec);
               if (playbackClockRef.current) {
                 playbackClockRef.current.positionSeconds = startSec;
@@ -2199,14 +2282,22 @@ export function MusicWorkspace({
         }
       }
 
+      // Abort loading if user already switched to a different track while resolving
+      if (currentTrackRef.current?.id !== track.id) {
+        return;
+      }
+
       if (!videoId) {
+        if (ytPlayerRef.current && typeof ytPlayerRef.current.pauseVideo === "function") {
+          try { ytPlayerRef.current.pauseVideo(); } catch {}
+        }
         if (track.previewUrl && audioRef.current) {
           autoplayErrorRetryCountRef.current = 0;
           try {
             audioRef.current.src = track.previewUrl;
             audioRef.current.loop = false;
-            audioRef.current.volume = isMuted ? 0 : volume;
-            audioRef.current.muted = isMuted;
+            audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current;
+            audioRef.current.muted = isMutedRef.current;
             audioRef.current.onended = () => handleTrackEnded();
             if (shouldAutoPlay) {
               audioRef.current.play().then(() => {
@@ -2243,8 +2334,8 @@ export function MusicWorkspace({
         try {
           if (shouldAutoPlay) {
             try {
-              ytPlayerRef.current.unMute();
-              ytPlayerRef.current.setVolume(isMuted ? 0 : volume * 100);
+              if (!isMutedRef.current) ytPlayerRef.current.unMute();
+              ytPlayerRef.current.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
             } catch {}
             ytPlayerRef.current.loadVideoById({
               videoId: targetVideoId,
@@ -5211,6 +5302,7 @@ export function MusicWorkspace({
                     >
                       <div
                         onClick={() => playTrack(rec)}
+                        onPointerDown={() => prefetchTrackAudio(rec)}
                         className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
                       >
                         {rec.artworkUrl && (

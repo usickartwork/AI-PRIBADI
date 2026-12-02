@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSpotifyTokenWithMetadata, markSpotifyKeyRateLimited } from "@/lib/spotifyServer";
 import { mapSpotifyTrack, AlbumDetailData, MusicItem } from "@/lib/music";
 import { BoundedLRUCache, mapITunesCatalogTrack } from "@/lib/musicTasteServer";
+import { enrichTracksWithYouTubeAudio } from "@/lib/youtubeAudioServer";
 
 const albumDetailCache = new BoundedLRUCache<
   string,
@@ -138,6 +139,8 @@ export async function GET(req: NextRequest) {
             })
           );
 
+          await enrichTracksWithYouTubeAudio(tracks, 12);
+
           const albumData: AlbumDetailData = {
             id: `spotify:album:${albumJson.id}`,
             spotifyId: albumJson.id,
@@ -166,6 +169,7 @@ export async function GET(req: NextRequest) {
     // Fallback: jika album gagal dari Spotify, coba cari di iTunes
     const fallbackAlbum = await fetchAlbumFallback(albumId);
     if (fallbackAlbum) {
+      await enrichTracksWithYouTubeAudio(fallbackAlbum.tracks, 12);
       albumDetailCache.set(cacheKey, { data: fallbackAlbum, source: "fallback" });
       return NextResponse.json({
         success: true,
