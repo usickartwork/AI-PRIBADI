@@ -2,7 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-import { searchWeb, SearchResult } from "@/lib/search";
+import { browseWeb, SearchResult } from "@/lib/search";
 import { isModelAllowedForPlan, calculateCreditUsage } from "@/lib/pricing";
 import { getUserSubscription, deductCredits } from "@/lib/subscriptionServer";
 import { supabase } from "@/lib/supabase";
@@ -356,26 +356,50 @@ export async function POST(request: Request) {
   let sources: SearchResult[] = [];
   let searchError: string | null = null;
 
-  // ── Web Search Integration ────────────────────────────────────────────────────
+  // ── Web Search & Browse Integration ──────────────────────────────────────────
   if (webSearch) {
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user")?.content;
+    const userMessages = messages.filter((m) => m.role === "user");
+    const lastUserMsg = userMessages[userMessages.length - 1]?.content;
+    const prevUserMsg = userMessages.length >= 2 ? userMessages[userMessages.length - 2]?.content : undefined;
 
     if (lastUserMsg) {
       try {
-        sources = await searchWeb(lastUserMsg);
+        const browseResult = await browseWeb(lastUserMsg, {
+          historyContext: prevUserMsg,
+        });
+        sources = browseResult.sources;
 
-        if (sources.length > 0) {
+        if (browseResult.richBlocks.length > 0) {
+          const todayWib = new Intl.DateTimeFormat("id-ID", {
+            timeZone: "Asia/Jakarta",
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          }).format(new Date());
+
+          const summaryHeader = browseResult.answer
+            ? `\nRingkasan Awal Mesin Pencari: ${browseResult.answer}\n`
+            : "";
+
+          const sourcesText = browseResult.richBlocks
+            .map((block, i) => {
+              const dateLine = block.publishedDate ? ` (${block.publishedDate})` : "";
+              const excerpt = block.content.slice(0, 1600);
+              return `[${i + 1}] ${block.title}${dateLine}\nURL: ${block.url}\nKonten:\n${excerpt}`;
+            })
+            .join("\n\n---\n\n");
+
           const contextPrompt =
-            `\n\n[Hasil Pencarian Web untuk: "${lastUserMsg}"]:\n` +
-            sources
-              .map(
-                (s, i) =>
-                  `${i + 1}. Judul: ${s.title}\n   URL: ${s.url}\n   Ringkasan: ${s.snippet}`
-              )
-              .join("\n\n") +
-            `\n\nAturan Penggunaan Web Search:\n` +
-            `1. Manfaatkan informasi dari hasil pencarian di atas untuk memberikan jawaban yang paling mutakhir dan akurat.\n` +
-            `2. Cantumkan referensi sumber dalam format link Markdown [Judul](URL) jika Anda menggunakan informasinya.`;
+            `\n\n[Mode Browse Web Aktif — Tanggal Hari Ini: ${todayWib} WIB]\n` +
+            `Kueri Pencarian: "${browseResult.cleanedQuery}"` +
+            summaryHeader +
+            `\nSumber Web & Isi Halaman yang Diambil:\n\n${sourcesText}\n\n` +
+            `Pedoman Jawaban Browse (Gaya ChatGPT / Claude / Gemini):\n` +
+            `1. Jawab langsung ke inti pertanyaan dengan sintesis yang terstruktur, jelas, dan mendalam berdasarkan bukti di sumber [1]..[${browseResult.richBlocks.length}].\n` +
+            `2. Wajib sertakan sitasi inline yang bisa diklik pada setiap fakta/angka/klaim penting menggunakan format Markdown \`[Nama Sumber](URL)\` dengan URL persis dari daftar di atas (kartu "Sumber Referensi Web" bernomor juga akan ditampilkan otomatis di bawah pesan).\n` +
+            `3. Jangan pernah mengarang URL, tanggal, angka, kutipan, atau detail halaman yang tidak ada di hasil Browse. Jika sumber bertentangan atau halaman gagal dibaca (paywall/terbatas), jelaskan apa adanya dengan transparan.\n` +
+            `4. Jika user menempelkan URL spesifik, prioritaskan isi teks halaman dari URL tersebut sebagai sumber utama.`;
 
           const systemMsgIdx = messages.findIndex((m) => m.role === "system");
           if (systemMsgIdx >= 0) {

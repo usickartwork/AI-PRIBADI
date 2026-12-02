@@ -2,21 +2,17 @@
 
 import { clsx, type ClassValue } from "clsx";
 import {
-  Brain,
   Check,
   ChevronDown,
-  ImageIcon,
   Lock,
   Search,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import {
   Popover as PopoverPrimitive,
   Tooltip as TooltipPrimitive,
 } from "radix-ui";
 import {
-  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -236,22 +232,6 @@ export type ModelPickerProps = {
   align?: "start" | "center" | "end";
   placeholder?: string;
   className?: string;
-};
-
-const CAPABILITY_LABEL: Record<ModelCapability, string> = {
-  reasoning: "Reasoning",
-  image: "Image",
-};
-
-const CAPABILITY_ICON: Record<ModelCapability, LucideIcon> = {
-  reasoning: Brain,
-  image: ImageIcon,
-};
-
-/** One accent per capability so the icons read apart inside the shared pill. Literal palette colors keep the file portable. */
-const CAPABILITY_ACCENT: Record<ModelCapability, string> = {
-  reasoning: "text-violet-500 dark:text-violet-400",
-  image: "text-teal-500 dark:text-teal-400",
 };
 
 const THINKING_LABEL: Record<ThinkingEffort, string> = {
@@ -500,45 +480,6 @@ function ProviderGlyph({
       )}
     >
       {provider.name.charAt(0)}
-    </span>
-  );
-}
-
-function CapabilityChips({
-  capabilities,
-}: {
-  capabilities?: readonly ModelCapability[];
-}) {
-  if (!capabilities?.length) return null;
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 ring-1 ring-inset ring-border/70">
-      {capabilities.map((capability, index) => {
-        const Icon = CAPABILITY_ICON[capability];
-        const label = CAPABILITY_LABEL[capability];
-        return (
-          <Fragment key={capability}>
-            {index > 0 ? (
-              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border/70" />
-            ) : null}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  aria-label={label}
-                  className={cn(
-                    "inline-flex size-4 items-center justify-center opacity-90 transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-100 motion-reduce:transition-none",
-                    CAPABILITY_ACCENT[capability],
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-3" strokeWidth={2} />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">
-                {label}
-              </TooltipContent>
-            </Tooltip>
-          </Fragment>
-        );
-      })}
     </span>
   );
 }
@@ -941,6 +882,8 @@ export function ModelPicker({
           />
         </PopoverTrigger>
         <PopoverContent
+          data-model-picker-popup="true"
+          data-no-sidebar-swipe="true"
           side={side}
           align={align}
           sideOffset={10}
@@ -1103,6 +1046,9 @@ export function ModelPicker({
                                 model.disabled && "cursor-not-allowed opacity-45",
                               )}
                             >
+                              <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
+                                {index + 1}.
+                              </span>
                               <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border/60">
                                 <ProviderGlyph provider={provider} />
                               </span>
@@ -1138,9 +1084,7 @@ export function ModelPicker({
                                   <Lock aria-hidden="true" className="size-2.5 opacity-75" />
                                   PRO
                                 </span>
-                              ) : (
-                                <CapabilityChips capabilities={model.capabilities} />
-                              )}
+                              ) : null}
                             </div>
                           );
                         })
@@ -1189,6 +1133,9 @@ export function ModelPicker({
                                         model.disabled && "cursor-not-allowed opacity-45",
                                       )}
                                     >
+                                      <span className="w-5 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-muted-foreground/75">
+                                        {currentIdx + 1}.
+                                      </span>
                                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                         <span className="flex w-full min-w-0 items-center gap-1.5">
                                           <span
@@ -1221,9 +1168,7 @@ export function ModelPicker({
                                           <Lock aria-hidden="true" className="size-2.5 opacity-75" />
                                           PRO
                                         </span>
-                                      ) : (
-                                        <CapabilityChips capabilities={model.capabilities} />
-                                      )}
+                                      ) : null}
                                     </div>
                                   );
                                 })}

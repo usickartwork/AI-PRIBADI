@@ -15,7 +15,7 @@ import {
   int16ToBase64,
   sanitizeTranscriptText,
 } from "@/lib/voice-pcm";
-import { Loader2, MessageCircleDashed, Mic, Square } from "lucide-react";
+import { HatGlasses, Loader2, Mic, PanelLeft, Square } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -751,6 +751,10 @@ export default function Home() {
   if (showVoiceModal) openedModalsRef.current.voice = true;
   if (shareAIContent) openedModalsRef.current.shareAI = true;
   if (showShareModal) openedModalsRef.current.shareProject = true;
+
+  const modelPickerOpenRef = useRef(false);
+  const modelPickerClosedAtRef = useRef(0);
+  const anyModalOpenRef = useRef(false);
 
   const refreshSubscription = useCallback(async () => {
     if (!isClerkLoaded) return;
@@ -1662,6 +1666,19 @@ export default function Home() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  anyModalOpenRef.current = Boolean(
+    showAuthModal ||
+      showUpgradeModal ||
+      showSearchModal ||
+      showShareModal ||
+      showPricingModal ||
+      showUsageHistoryModal ||
+      showVoiceModal ||
+      showDeleteModal ||
+      showAttachMenu ||
+      shareAIContent ||
+      previewImage
+  );
   const [messagesResetNonce, setMessagesResetNonce] = useState(0);
   const [heroGreetingIndex, setHeroGreetingIndex] = useState(0);
 
@@ -2469,7 +2486,18 @@ export default function Home() {
 
     const handleTouchStart = (e: TouchEvent) => {
       if (typeof window === "undefined" || window.innerWidth >= 768) return;
-      if (activeView === "admin" || activeView === "videographer_admin" || settingsOpen || e.touches.length > 1) {
+      if (
+        activeView === "admin" ||
+        activeView === "videographer_admin" ||
+        settingsOpen ||
+        e.touches.length > 1 ||
+        anyModalOpenRef.current ||
+        modelPickerOpenRef.current ||
+        Date.now() - modelPickerClosedAtRef.current < 350 ||
+        document.querySelector(
+          "[data-model-picker-popup], [data-radix-popper-content-wrapper], [aria-modal='true'], [role='dialog']",
+        )
+      ) {
         isTracking = false;
         return;
       }
@@ -5539,6 +5567,12 @@ export default function Home() {
                 setSelectedLockedModelName("Upaya Penalaran: Max (Pro)");
                 setShowUpgradeModal(true);
               }}
+              onOpenChange={(nextOpen) => {
+                modelPickerOpenRef.current = nextOpen;
+                if (!nextOpen) {
+                  modelPickerClosedAtRef.current = Date.now();
+                }
+              }}
               side="top"
               align="start"
               className={`min-w-0 max-w-[125px] sm:max-w-[230px] shrink ${
@@ -7073,12 +7107,12 @@ export default function Home() {
           </div>
         ) : activeView === "code" || activeView === "messages" || activeView === "music" || activeView === "notebook" || activeView === "emergency" || activeView === "videographer_admin" || isHalamanActive ? null : (
           <div className="relative flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden animate-tab-switch">
-            {/* Top App Bar (Normal flex flow di atas scroll container, nol blur & nol overlap) */}
-            <header className={`relative shrink-0 w-full z-20 flex items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-2 bg-transparent ${
+            {/* Top App Bar (Melayang di atas scroll container agar teks chat terus lanjut melewati belakang tombol, nol blur) */}
+            <header className={`absolute inset-x-0 top-0 w-full z-20 pointer-events-none flex items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-2 bg-transparent ${
               isDark ? "text-zinc-300" : "text-zinc-900"
             }`}>
-              <div className="flex items-center gap-2.5">
-                {/* 3-line hamburger menu button on the LEFT (tajam, solid, tanpa blur/bayangan kabur) */}
+              <div className="flex items-center gap-2.5 pointer-events-auto">
+                {/* Sidebar panel toggle button on the LEFT (tajam, solid, tanpa blur/bayangan kabur) */}
                 <button
                   onClick={() => setSidebarOpen((prev) => !prev)}
                   className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
@@ -7089,13 +7123,11 @@ export default function Home() {
                   title="Menu Panel"
                   aria-label="Menu Panel"
                 >
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
-                  </svg>
+                  <PanelLeft className="w-6 h-6" strokeWidth={2} />
                 </button>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 pointer-events-auto">
                 {/* Share Project Button (disembunyikan saat Obrolan Sementara aktif) */}
                 {messages.length > 0 && !isTemporaryChat && (
                   <button
@@ -7167,7 +7199,7 @@ export default function Home() {
                         : "bg-white hover:bg-zinc-100 border border-black/15 text-zinc-950"
                     }`}
                   >
-                    <MessageCircleDashed className="w-6 h-6" strokeWidth={2.1} />
+                    <HatGlasses className="w-6 h-6" strokeWidth={2} />
                   </button>
                 )}
               </div>
@@ -7188,7 +7220,7 @@ export default function Home() {
                 }
               : undefined
           }
-          className={`flex-1 w-full overflow-y-auto overflow-x-hidden min-h-0 px-3.5 sm:px-6 flex flex-col pt-2 sm:pt-3 ${
+          className={`flex-1 w-full overflow-y-auto overflow-x-hidden min-h-0 px-3.5 sm:px-6 flex flex-col pt-[calc(max(1rem,env(safe-area-inset-top))+4.25rem)] sm:pt-[calc(max(1rem,env(safe-area-inset-top))+4.5rem)] ${
             messages.length === 0
               ? "pb-32 sm:pb-36"
               : "pb-36 sm:pb-40"
@@ -7257,7 +7289,7 @@ export default function Home() {
                   Obrolan Sementara
                 </p>
                 <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                  Percakapan ini tidak akan disimpan ke database maupun riwayat chat. Saat ditutup, seluruh obrolan langsung hilang.
+                  Obrolan tidak disimpan dan langsung hilang saat ditutup.
                 </p>
               </div>
             ) : (() => {
