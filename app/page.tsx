@@ -2208,7 +2208,6 @@ export default function Home() {
   const mainRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const cornerMasksRef = useRef<HTMLDivElement | null>(null);
-  const seamBridgeRef = useRef<HTMLDivElement | null>(null);
   const topCornerRef = useRef<SVGSVGElement | null>(null);
   const bottomCornerRef = useRef<SVGSVGElement | null>(null);
   const isSnapAnimatingRef = useRef<boolean>(false);
@@ -2419,14 +2418,13 @@ export default function Home() {
       backdropRef.current.style.removeProperty("--backdrop-to");
       backdropRef.current.style.removeProperty("--drawer-dur");
     }
-    for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
-      if (!el) continue;
-      el.style.animation = "";
-      el.style.transition = "";
-      el.style.opacity = "";
-      el.style.removeProperty("--backdrop-from");
-      el.style.removeProperty("--backdrop-to");
-      el.style.removeProperty("--drawer-dur");
+    if (cornerMasksRef.current) {
+      cornerMasksRef.current.style.animation = "";
+      cornerMasksRef.current.style.transition = "";
+      cornerMasksRef.current.style.opacity = "";
+      cornerMasksRef.current.style.removeProperty("--backdrop-from");
+      cornerMasksRef.current.style.removeProperty("--backdrop-to");
+      cornerMasksRef.current.style.removeProperty("--drawer-dur");
     }
     for (const el of [topCornerRef.current, bottomCornerRef.current]) {
       if (!el) continue;
@@ -2526,10 +2524,9 @@ export default function Home() {
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
       }
-      for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
-        if (!el) continue;
-        el.style.animation = "none";
-        el.style.transition = "none";
+      if (cornerMasksRef.current) {
+        cornerMasksRef.current.style.animation = "none";
+        cornerMasksRef.current.style.transition = "none";
       }
       for (const el of [topCornerRef.current, bottomCornerRef.current]) {
         if (!el) continue;
@@ -2558,9 +2555,6 @@ export default function Home() {
       }
       if (cornerMasksRef.current) {
         cornerMasksRef.current.style.opacity = String(cornerOpacity);
-      }
-      if (seamBridgeRef.current) {
-        seamBridgeRef.current.style.opacity = String(cornerOpacity);
       }
       if (topCornerRef.current) {
         topCornerRef.current.style.transform = `scale3d(${cornerScale}, ${cornerScale}, 1)`;
@@ -2873,17 +2867,16 @@ export default function Home() {
         }
       }
 
-      for (const el of [cornerMasksRef.current, seamBridgeRef.current]) {
-        if (!el) continue;
-        el.style.transition = "none";
+      if (cornerMasksRef.current) {
+        cornerMasksRef.current.style.transition = "none";
         if (skipOpacityAnim) {
-          el.style.animation = "none";
-          el.style.opacity = "1";
+          cornerMasksRef.current.style.animation = "none";
+          cornerMasksRef.current.style.opacity = "1";
         } else {
-          el.style.setProperty("--backdrop-from", String(fromCornerOpacity));
-          el.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
-          el.style.setProperty("--drawer-dur", `${opacityDur}ms`);
-          el.style.animation = `drawerBackdropFade var(--drawer-dur) ${scaleEasing} ${opacityDelay}ms both`;
+          cornerMasksRef.current.style.setProperty("--backdrop-from", String(fromCornerOpacity));
+          cornerMasksRef.current.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
+          cornerMasksRef.current.style.setProperty("--drawer-dur", `${opacityDur}ms`);
+          cornerMasksRef.current.style.animation = `drawerBackdropFade var(--drawer-dur) ${scaleEasing} ${opacityDelay}ms both`;
         }
       }
 
@@ -6409,25 +6402,12 @@ export default function Home() {
           isDark
             ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none max-md:overflow-visible md:overflow-hidden max-md:transition-transform md:transition-[width,opacity] max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] md:duration-300 md:ease-[cubic-bezier(0.16,1,0.3,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_style] md:static md:shrink-0 ${
+        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] md:duration-300 md:ease-[cubic-bezier(0.16,1,0.3,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_style] md:static md:shrink-0 ${
           sidebarOpen
             ? "max-md:[transform:translate3d(0,0,0)] opacity-100 pointer-events-auto md:w-72 lg:w-80 md:[transform:none]"
             : "max-md:[transform:translate3d(-100%,0,0)] max-md:opacity-100 pointer-events-none md:[transform:none] md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
-        {/* Jembatan anti-celah subpixel di belakang lengkungan halaman kanan */}
-        <div
-          ref={seamBridgeRef}
-          data-drawer-seam-bridge="true"
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 -right-1 w-1.5 md:hidden ${
-            isDark ? "bg-[#141414]" : "bg-white"
-          } transition-opacity max-md:will-change-[opacity] ${
-            sidebarOpen
-              ? "opacity-100 duration-[150ms] delay-0 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              : "opacity-0 duration-[170ms] delay-[230ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
-          }`}
-        />
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem] overflow-hidden">
           {/* Brand & Logo Header */}
           <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-4 md:py-4">
@@ -7055,7 +7035,7 @@ export default function Home() {
             }`}
             fill="none"
           >
-            <path d="M0 0H38A38 38 0 0 0 0 38Z" fill={isDark ? "#141414" : "#ffffff"} />
+            <path d="M-1 -1H38V0A38 38 0 0 0 0 38H-1Z" fill={isDark ? "#141414" : "#ffffff"} />
           </svg>
           <svg
             ref={bottomCornerRef}
@@ -7068,7 +7048,7 @@ export default function Home() {
             }`}
             fill="none"
           >
-            <path d="M0 38H38A38 38 0 0 1 0 0Z" fill={isDark ? "#141414" : "#ffffff"} />
+            <path d="M-1 39H38V38A38 38 0 0 1 0 0H-1Z" fill={isDark ? "#141414" : "#ffffff"} />
           </svg>
         </div>
 

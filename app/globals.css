@@ -693,7 +693,7 @@ video::-webkit-media-controls-panel {
 }
 
 html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]):not([data-drawer-corner-masks="true"]):not([data-drawer-corner-svg="true"]),
-html[data-drawer-dragging="true"] aside *:not([data-drawer-seam-bridge="true"]) {
+html[data-drawer-dragging="true"] aside * {
   animation-play-state: paused !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
