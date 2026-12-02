@@ -693,3 +693,9 @@ html[data-drawer-dragging="true"] aside * {
 html[data-drawer-dragging="true"] main {
   pointer-events: none !important;
 }
+
+html[data-drawer-dragging="true"] [data-drawer-corner-masks="true"],
+html[data-drawer-dragging="true"] [data-drawer-seam-bridge="true"] {
+  opacity: 1 !important;
+  transition: none !important;
+}

@@ -2401,9 +2401,6 @@ export default function Home() {
       mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
-      mainRef.current.style.borderTopLeftRadius = "";
-      mainRef.current.style.borderBottomLeftRadius = "";
-      mainRef.current.style.overflow = "";
       mainRef.current.style.removeProperty("--drawer-from-x");
       mainRef.current.style.removeProperty("--drawer-to-x");
       mainRef.current.style.removeProperty("--drawer-dur");
@@ -2483,9 +2480,6 @@ export default function Home() {
       if (main) {
         main.style.animation = "none";
         main.style.transition = "none";
-        main.style.borderTopLeftRadius = "28px";
-        main.style.borderBottomLeftRadius = "28px";
-        main.style.overflow = "hidden";
       }
       if (backdrop) {
         backdrop.style.animation = "none";
@@ -6276,17 +6270,25 @@ export default function Home() {
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-50 flex max-md:w-[78vw] max-md:max-w-[300px] md:max-w-none flex-col md:border-r ${
+        className={`fixed inset-y-0 left-0 max-md:z-20 md:z-50 flex max-md:w-[78vw] max-md:max-w-[300px] md:max-w-none flex-col md:border-r ${
           isDark
             ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] md:duration-300 md:ease-[cubic-bezier(0.16,1,0.3,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static md:shrink-0 ${
+        } md:shadow-none max-md:overflow-visible md:overflow-hidden max-md:transition-transform md:transition-[width,opacity] max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] md:duration-300 md:ease-[cubic-bezier(0.16,1,0.3,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_style] md:static md:shrink-0 ${
           sidebarOpen
             ? "max-md:[transform:translate3d(0,0,0)] opacity-100 pointer-events-auto md:w-72 lg:w-80 md:[transform:none]"
             : "max-md:[transform:translate3d(-100%,0,0)] max-md:opacity-100 pointer-events-none md:[transform:none] md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
-        <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem]">
+        {/* Jembatan anti-celah subpixel di belakang lengkungan halaman kanan */}
+        <div
+          data-drawer-seam-bridge="true"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 -right-1 w-1.5 md:hidden ${
+            isDark ? "bg-[#141414]" : "bg-white"
+          } transition-opacity duration-150 ${sidebarOpen ? "opacity-100" : "opacity-0"}`}
+        />
+        <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-0 md:min-w-[18rem] lg:min-w-[20rem] overflow-hidden">
           {/* Brand & Logo Header */}
           <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-4 md:py-4">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -6888,12 +6890,49 @@ export default function Home() {
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
         className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] ${
-          sidebarOpen
-            ? "max-md:[transform:translate3d(min(78vw,300px),0,0)] max-md:rounded-l-[28px] max-md:overflow-hidden"
-            : "max-md:[transform:translate3d(0,0,0)] max-md:rounded-none"
+          sidebarOpen ? "max-md:[transform:translate3d(min(78vw,300px),0,0)]" : "max-md:[transform:translate3d(0,0,0)]"
         }`}
       >
-        {/* Overlay ketuk-tutup di atas halaman utama (ujung atas & bawah rounded ala ChatGPT mobile) */}
+        {/* Masker sudut lengkung luar 38px sewarna panel agar lengkungan halaman kanan menyatu sempurna dengan panel */}
+        <div
+          data-drawer-corner-masks="true"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-50 md:hidden transition-opacity duration-150 ${
+            sidebarOpen ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <svg
+            viewBox="0 0 38 38"
+            className="absolute top-0 left-0 w-[38px] h-[38px]"
+            fill="none"
+          >
+            <path d="M0 0H38A38 38 0 0 0 0 38Z" fill={isDark ? "#141414" : "#ffffff"} />
+            <path
+              d="M38 0.5A37.5 37.5 0 0 0 0.5 38"
+              stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)"}
+              strokeWidth="1"
+            />
+          </svg>
+          <div
+            className={`absolute top-[38px] bottom-[38px] left-0 w-px ${
+              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
+            }`}
+          />
+          <svg
+            viewBox="0 0 38 38"
+            className="absolute bottom-0 left-0 w-[38px] h-[38px]"
+            fill="none"
+          >
+            <path d="M0 38H38A38 38 0 0 1 0 0Z" fill={isDark ? "#141414" : "#ffffff"} />
+            <path
+              d="M38 37.5A37.5 37.5 0 0 1 0.5 0"
+              stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)"}
+              strokeWidth="1"
+            />
+          </svg>
+        </div>
+
+        {/* Overlay ketuk-tutup di atas halaman utama */}
         <div
           ref={backdropRef}
           data-drawer-backdrop="true"
@@ -6910,8 +6949,8 @@ export default function Home() {
             clearDragStyles();
             setSidebarOpen(false);
           }}
-          className={`absolute inset-0 z-40 md:hidden cursor-pointer rounded-l-[28px] border-l border-y ${
-            isDark ? "bg-black/30 border-white/15" : "bg-black/15 border-black/15"
+          className={`absolute inset-0 z-40 md:hidden cursor-pointer ${
+            isDark ? "bg-black/30" : "bg-black/15"
           } transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
             sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
           }`}
