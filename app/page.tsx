@@ -7,6 +7,7 @@ import { IntroLoader, useAppInitializer } from "./components/IntroLoader";
 import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
+import { MessageCircleDashed } from "lucide-react";
 import {
   ModelPicker,
   type ModelCapability,
@@ -632,12 +633,21 @@ export default function Home() {
   activeSessionIdRef.current = activeSessionId;
   const isInitialBootRef = useRef(true);
   const [chatHistorySettled, setChatHistorySettled] = useState<boolean>(false);
+  // Obrolan Sementara / Mode Samaran: murni di RAM, tidak pernah disimpan ke database atau localStorage
+  const [isTemporaryChat, setIsTemporaryChat] = useState<boolean>(false);
+  const isTemporaryChatRef = useRef<boolean>(false);
+  isTemporaryChatRef.current = isTemporaryChat;
+  const [temporaryMessages, setTemporaryMessages] = useState<ChatMessage[]>([]);
 
   const currentSession = sessions.find((s) => s.id === activeSessionId);
-  const messages = currentSession?.messages || [];
+  const messages = isTemporaryChat ? temporaryMessages : (currentSession?.messages || []);
 
   const setMessages = useCallback(
     (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
+      if (isTemporaryChatRef.current) {
+        setTemporaryMessages(updater);
+        return;
+      }
       setSessions((prevSessions) => {
         const curId = activeSessionIdRef.current;
         const existingIndex = prevSessions.findIndex((s) => s.id === curId);
@@ -3312,6 +3322,8 @@ export default function Home() {
       setSpeakingMessageId(null);
     }
     closeSidebarOnMobile();
+    setIsTemporaryChat(false);
+    setTemporaryMessages([]);
     setError(null);
     setIsStreaming(false);
     setStatusMessage(null);
@@ -3326,9 +3338,44 @@ export default function Home() {
     } catch {}
   };
 
+  const toggleTemporaryChat = () => {
+    if (abortRef.current) {
+      try {
+        abortRef.current.abort();
+      } catch {}
+      abortRef.current = null;
+    }
+    if (readerRef.current) {
+      try {
+        readerRef.current.cancel();
+      } catch {}
+      readerRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeakingMessageId(null);
+    }
+    closeSidebarOnMobile();
+    setError(null);
+    setIsStreaming(false);
+    setStatusMessage(null);
+    setIsUserScrolledUp(false);
+    setInput("");
+    setSelectedImage(null);
+    setSelectedFile(null);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    setTemporaryMessages([]);
+    setIsTemporaryChat((prev) => !prev);
+  };
+
   const switchSession = (sessionId: string) => {
     setActiveView("chats");
-    if (sessionId === activeSessionId) {
+    if (sessionId === activeSessionId && !isTemporaryChat) {
       closeSidebarOnMobile();
       return;
     }
@@ -3349,6 +3396,8 @@ export default function Home() {
       setSpeakingMessageId(null);
     }
     closeSidebarOnMobile();
+    setIsTemporaryChat(false);
+    setTemporaryMessages([]);
     setError(null);
     setIsStreaming(false);
     setStatusMessage(null);
@@ -3423,6 +3472,10 @@ export default function Home() {
   };
 
   const deleteMessage = (messageId: string) => {
+    if (isTemporaryChatRef.current) {
+      setTemporaryMessages((prev) => prev.filter((m) => m.id !== messageId));
+      return;
+    }
     const currentUserId = user?.id ?? null;
     setMessages((prev) => {
       const nextMsgs = prev.filter((m) => m.id !== messageId);
@@ -3890,6 +3943,8 @@ export default function Home() {
                 ? "Ketik perintah untuk foto ini (misal: analisis, jelaskan, terjemahkan)..."
                 : selectedFile
                 ? `Ketik perintah untuk file ${selectedFile.name}...`
+                : isTemporaryChat
+                ? "Ketik pesan obrolan sementara..."
                 : "Ask AI a question or make a request..."
             }
             rows={1}
@@ -4953,7 +5008,7 @@ export default function Home() {
                     return 0;
                   })
                   .map((sess) => {
-                    const isActive = sess.id === activeSessionId;
+                    const isActive = !isTemporaryChat && sess.id === activeSessionId;
                     const isMenuOpen = sessionMenuId === sess.id;
                     return (
                       <div
@@ -5564,8 +5619,8 @@ export default function Home() {
               </div>
 
               <div className="flex items-center gap-2 pointer-events-auto">
-                {/* Share Project Button */}
-                {messages.length > 0 && (
+                {/* Share Project Button (disembunyikan saat Obrolan Sementara aktif) */}
+                {messages.length > 0 && !isTemporaryChat && (
                   <button
                     onClick={() => {
                       if (!user) {
@@ -5599,8 +5654,8 @@ export default function Home() {
                   </button>
                 )}
 
-                {/* Only show the Plus (New Chat) button when there is chat content (crisp circle, tanpa blur) */}
-                {messages.length > 0 && (
+                {/* Only show the Plus (New Chat) button when there is chat content in normal mode */}
+                {messages.length > 0 && !isTemporaryChat && (
                   <button
                     onClick={newChat}
                     className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 animate-in fade-in-0 duration-200 ${
@@ -5616,6 +5671,26 @@ export default function Home() {
                     </svg>
                   </button>
                 )}
+
+                {/* Temporary Chat / Mode Samaran Toggle Button (Top Right, ala ChatGPT) */}
+                <button
+                  type="button"
+                  onClick={toggleTemporaryChat}
+                  aria-pressed={isTemporaryChat}
+                  title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
+                  aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
+                  className={`flex h-10 sm:h-11 w-10 sm:w-11 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-sm hover:scale-105 active:scale-95 ${
+                    isTemporaryChat
+                      ? isDark
+                        ? "bg-white text-black hover:bg-zinc-200 border border-white shadow-white/15"
+                        : "bg-black text-white hover:bg-zinc-800 border border-black shadow-black/15"
+                      : isDark
+                      ? "bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 hover:text-white shadow-black/40"
+                      : "bg-white hover:bg-zinc-100 border border-black/10 text-zinc-800 hover:text-black shadow-zinc-900/10"
+                  }`}
+                >
+                  <MessageCircleDashed className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={1.9} />
+                </button>
               </div>
             </header>
 
@@ -5664,8 +5739,60 @@ export default function Home() {
               </div>
             )}
 
+            {/* ─── BANNER OBROLAN SEMENTARA (SAAT ADA PESAN) ─── */}
+            {isTemporaryChat && messages.length > 0 && (
+              <div className="flex justify-center pt-1 pb-1 animate-in fade-in-0 duration-200">
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-medium ${
+                    isDark
+                      ? "bg-zinc-900/90 border-white/10 text-zinc-300"
+                      : "bg-white/95 border-black/10 text-zinc-700 shadow-2xs"
+                  }`}
+                >
+                  <MessageCircleDashed className="w-3.5 h-3.5 shrink-0" />
+                  <span>Obrolan Sementara • Tidak tersimpan ke riwayat</span>
+                  <button
+                    type="button"
+                    onClick={toggleTemporaryChat}
+                    className={`ml-1 underline underline-offset-2 font-semibold cursor-pointer ${
+                      isDark ? "text-white hover:text-zinc-300" : "text-black hover:text-zinc-600"
+                    }`}
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* ─── HERO / EMPTY STATE (Pure Star Icon without Box, Centered) ─── */}
-            {messages.length === 0 && (() => {
+            {messages.length === 0 && (isTemporaryChat ? (
+              <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-4 sm:translate-y-8 md:translate-y-10 px-4">
+                <div
+                  className={`mb-4 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full border ${
+                    isDark
+                      ? "bg-zinc-900 border-white/15 text-white shadow-lg shadow-black/40"
+                      : "bg-white border-black/10 text-black shadow-md shadow-black/5"
+                  }`}
+                >
+                  <MessageCircleDashed className="w-7 h-7 sm:w-8 sm:h-8" strokeWidth={1.8} />
+                </div>
+                <span
+                  className={`mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider border ${
+                    isDark
+                      ? "bg-white/10 border-white/15 text-zinc-200"
+                      : "bg-black/5 border-black/10 text-zinc-800"
+                  }`}
+                >
+                  Mode Samaran
+                </span>
+                <h1 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+                  Obrolan Sementara
+                </h1>
+                <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                  Percakapan ini tidak akan disimpan ke database maupun riwayat chat. Saat ditutup, seluruh obrolan langsung hilang.
+                </p>
+              </div>
+            ) : (() => {
               const desktopHero = getHeroGreeting(heroGreetingIndex, chatAccountName);
               const mobileGreetingTitle = `${getTimeGreeting()}, ${chatAccountName}`;
               const mobileGreetingSubtitle = "What would you like to build or explore today?";
@@ -5706,7 +5833,7 @@ export default function Home() {
                   </div>
                 </div>
               );
-            })()}
+            })())}
 
             {/* ─── ACTIVE CHAT MESSAGES ─────────────────────────────────────── */}
             {messages.map((msg) => {
