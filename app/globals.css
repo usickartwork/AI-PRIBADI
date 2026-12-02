@@ -664,9 +664,27 @@ video::-webkit-media-controls-panel {
   }
 }
 
-/* ─── Lock GPU 60 FPS during mobile push-drawer drag & snap ─── */
-html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]):not([data-drawer-corner-masks="true"]):not([data-drawer-corner-masks="true"] *),
-html[data-drawer-dragging="true"] aside *:not([data-drawer-seam-bridge="true"]) {
+/* ─── Kimi-style GPU ease-in-out drawer keyframes & 60 FPS lock ─── */
+@keyframes drawerSlideTransform {
+  0% {
+    transform: translate3d(var(--drawer-from-x, 0px), 0, 0);
+  }
+  100% {
+    transform: translate3d(var(--drawer-to-x, 0px), 0, 0);
+  }
+}
+
+@keyframes drawerBackdropFade {
+  0% {
+    opacity: var(--backdrop-from, 0);
+  }
+  100% {
+    opacity: var(--backdrop-to, 1);
+  }
+}
+
+html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]),
+html[data-drawer-dragging="true"] aside * {
   animation-play-state: paused !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -674,4 +692,10 @@ html[data-drawer-dragging="true"] aside *:not([data-drawer-seam-bridge="true"]) 
 
 html[data-drawer-dragging="true"] main {
   pointer-events: none !important;
+}
+
+html[data-drawer-dragging="true"] [data-drawer-corner-masks="true"],
+html[data-drawer-dragging="true"] [data-drawer-seam-bridge="true"] {
+  opacity: 1 !important;
+  transition: none !important;
 }
