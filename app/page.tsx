@@ -633,7 +633,7 @@ export default function Home() {
   activeSessionIdRef.current = activeSessionId;
   const isInitialBootRef = useRef(true);
   const [chatHistorySettled, setChatHistorySettled] = useState<boolean>(false);
-  // Obrolan Sementara / Mode Samaran: murni di RAM, tidak pernah disimpan ke database atau localStorage
+  // Obrolan Sementara: murni di RAM, tidak pernah disimpan ke database atau localStorage
   const [isTemporaryChat, setIsTemporaryChat] = useState<boolean>(false);
   const isTemporaryChatRef = useRef<boolean>(false);
   isTemporaryChatRef.current = isTemporaryChat;
@@ -786,6 +786,12 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [isDictating, setIsDictating] = useState(false);
   const dictationRecRef = useRef<any>(null);
+  const dictationSessionIdRef = useRef<number>(0);
+  const dictationIsRunningRef = useRef<boolean>(false);
+  const dictationWantStartRef = useRef<boolean>(false);
+  const dictationRetriedRef = useRef<boolean>(false);
+  const dictationRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dictationStopSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dictationPrefixRef = useRef<string>("");
   const dictationFinalRef = useRef<string>("");
   const dictationLastFinalIdxRef = useRef<number>(-1);
@@ -2462,7 +2468,7 @@ export default function Home() {
 
           if (sidebar) {
             sidebar.style.transition = "none";
-            sidebar.style.transform = `translateX(${currentPos - drawerWidth}px) scale(1)`;
+            sidebar.style.transform = `translateX(${currentPos - drawerWidth}px)`;
             sidebar.style.opacity = "1";
             sidebar.style.pointerEvents = "auto";
             sidebar.style.visibility = "visible";
@@ -2533,7 +2539,7 @@ export default function Home() {
       const animDuration = 220; // ms
       if (sidebar) {
         sidebar.style.transition = `transform ${animDuration}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${animDuration}ms ease`;
-        sidebar.style.transform = shouldOpen ? "translateX(0px) scale(1)" : `translateX(-100%) scale(0.98)`;
+        sidebar.style.transform = shouldOpen ? "translateX(0px)" : "translateX(-100%)";
         sidebar.style.opacity = shouldOpen ? "1" : "0";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
@@ -3644,112 +3650,266 @@ export default function Home() {
     }
   }, [input]);
 
+  const clearDictationTimers = useCallback(() => {
+    if (dictationRetryTimerRef.current) {
+      clearTimeout(dictationRetryTimerRef.current);
+      dictationRetryTimerRef.current = null;
+    }
+    if (dictationStopSafetyTimerRef.current) {
+      clearTimeout(dictationStopSafetyTimerRef.current);
+      dictationStopSafetyTimerRef.current = null;
+    }
+  }, []);
+
   const stopDictation = useCallback(() => {
+    dictationSessionIdRef.current += 1;
+    dictationWantStartRef.current = false;
+    dictationRetriedRef.current = false;
+    if (dictationRetryTimerRef.current) {
+      clearTimeout(dictationRetryTimerRef.current);
+      dictationRetryTimerRef.current = null;
+    }
+    setIsDictating(false);
+
     const rec = dictationRecRef.current;
-    dictationRecRef.current = null;
     if (rec) {
       try {
         rec.onresult = null;
         rec.onerror = null;
-        rec.onend = null;
-        rec.stop();
-      } catch {}
+        rec.abort();
+      } catch {
+        dictationRecRef.current = null;
+        dictationIsRunningRef.current = false;
+      }
+
+      if (dictationStopSafetyTimerRef.current) {
+        clearTimeout(dictationStopSafetyTimerRef.current);
+      }
+      dictationStopSafetyTimerRef.current = setTimeout(() => {
+        dictationStopSafetyTimerRef.current = null;
+        if (dictationRecRef.current === rec) {
+          dictationRecRef.current = null;
+          dictationIsRunningRef.current = false;
+        }
+      }, 280);
+    } else {
+      dictationIsRunningRef.current = false;
     }
-    setIsDictating(false);
   }, []);
 
   useEffect(() => {
     return () => {
+      clearDictationTimers();
       stopDictation();
     };
-  }, [stopDictation]);
+  }, [clearDictationTimers, stopDictation]);
 
-  const toggleDictation = () => {
-    if (isDictating) {
-      stopDictation();
-      return;
-    }
-    if (typeof window === "undefined") return;
+  const startDictationSession = useCallback(
+    (preservePrefix = true) => {
+      if (typeof window === "undefined") return;
 
-    const SpeechRecognitionCtor =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const SpeechRecognitionCtor =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
-    if (!SpeechRecognitionCtor) {
-      setError(
-        "Browser ini belum mendukung fitur Speech-to-Text (dikte suara). Gunakan Chrome, Safari, atau Edge terbaru."
-      );
-      return;
-    }
+      if (!SpeechRecognitionCtor) {
+        dictationWantStartRef.current = false;
+        setIsDictating(false);
+        setError(
+          "Browser ini belum mendukung fitur Speech-to-Text (dikte suara). Gunakan Chrome, Safari, atau Edge terbaru."
+        );
+        return;
+      }
 
-    try {
-      const recognition = new SpeechRecognitionCtor();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = "id-ID";
+      if (!preservePrefix) {
+        dictationPrefixRef.current = input.trimEnd();
+        dictationFinalRef.current = "";
+        dictationLastFinalIdxRef.current = -1;
+      }
 
-      dictationPrefixRef.current = input.trimEnd();
-      dictationFinalRef.current = "";
-      dictationLastFinalIdxRef.current = -1;
+      if (dictationStopSafetyTimerRef.current) {
+        clearTimeout(dictationStopSafetyTimerRef.current);
+        dictationStopSafetyTimerRef.current = null;
+      }
 
-      recognition.onresult = (event: any) => {
-        let interimChunk = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const result = event.results[i];
-          const transcript = result?.[0]?.transcript || "";
-          if (result?.isFinal) {
-            if (i > dictationLastFinalIdxRef.current) {
-              dictationLastFinalIdxRef.current = i;
-              const clean = transcript.trim();
-              if (clean) {
-                dictationFinalRef.current = dictationFinalRef.current
-                  ? `${dictationFinalRef.current} ${clean}`
-                  : clean;
+      const sessionId = ++dictationSessionIdRef.current;
+
+      try {
+        const recognition = new SpeechRecognitionCtor();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "id-ID";
+
+        recognition.onresult = (event: any) => {
+          if (sessionId !== dictationSessionIdRef.current) return;
+          dictationRetriedRef.current = false;
+
+          let interimChunk = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const result = event.results[i];
+            const transcript = result?.[0]?.transcript || "";
+            if (result?.isFinal) {
+              if (i > dictationLastFinalIdxRef.current) {
+                dictationLastFinalIdxRef.current = i;
+                const clean = transcript.trim();
+                if (clean) {
+                  dictationFinalRef.current = dictationFinalRef.current
+                    ? `${dictationFinalRef.current} ${clean}`
+                    : clean;
+                }
               }
+            } else {
+              interimChunk += transcript;
             }
-          } else {
-            interimChunk += transcript;
           }
-        }
 
-        const spoken = [dictationFinalRef.current, interimChunk.trim()]
-          .filter(Boolean)
-          .join(" ");
-        const combined = [dictationPrefixRef.current, spoken]
-          .filter(Boolean)
-          .join(" ");
+          const spoken = [dictationFinalRef.current, interimChunk.trim()]
+            .filter(Boolean)
+            .join(" ");
+          const combined = [dictationPrefixRef.current, spoken]
+            .filter(Boolean)
+            .join(" ");
 
-        setInput(combined);
-        requestAnimationFrame(() => {
-          autoResize();
-        });
-      };
+          setInput(combined);
+          requestAnimationFrame(() => {
+            autoResize();
+          });
+        };
 
-      recognition.onerror = (e: any) => {
-        if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
-          setError(
-            "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk menggunakan dikte suara."
-          );
-        } else if (e?.error === "audio-capture") {
-          setError("Mikrofon tidak terdeteksi di perangkat ini.");
-        } else if (e?.error && e.error !== "aborted" && e.error !== "no-speech") {
-          setError(`Gagal menangkap suara (${e.error}).`);
+        recognition.onerror = (e: any) => {
+          if (sessionId !== dictationSessionIdRef.current) return;
+          const errCode = e?.error || "";
+
+          if (errCode === "aborted" || errCode === "no-speech") {
+            dictationIsRunningRef.current = false;
+            dictationWantStartRef.current = false;
+            if (dictationRecRef.current === recognition) {
+              dictationRecRef.current = null;
+            }
+            setIsDictating(false);
+            return;
+          }
+
+          // Transient busy/audio-engine errors (sering muncul pada penggunaan kedua di mobile)
+          if (
+            (errCode === "audio-capture" ||
+              errCode === "network" ||
+              errCode === "service-not-allowed") &&
+            !dictationRetriedRef.current
+          ) {
+            dictationRetriedRef.current = true;
+            try {
+              recognition.onresult = null;
+              recognition.onerror = null;
+              recognition.onend = null;
+              recognition.abort();
+            } catch {}
+            if (dictationRecRef.current === recognition) {
+              dictationRecRef.current = null;
+            }
+            dictationIsRunningRef.current = false;
+            dictationRetryTimerRef.current = setTimeout(() => {
+              dictationRetryTimerRef.current = null;
+              if (dictationWantStartRef.current) {
+                startDictationSession(true);
+              }
+            }, 250);
+            return;
+          }
+
+          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+            setError(
+              "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk menggunakan dikte suara."
+            );
+          } else if (errCode === "audio-capture") {
+            setError("Mikrofon tidak terdeteksi atau sedang dipakai aplikasi lain.");
+          } else if (errCode) {
+            setError(`Gagal menangkap suara (${errCode}).`);
+          }
+          stopDictation();
+        };
+
+        recognition.onend = () => {
+          if (dictationRecRef.current === recognition) {
+            dictationRecRef.current = null;
+          }
+          dictationIsRunningRef.current = false;
+          if (dictationStopSafetyTimerRef.current) {
+            clearTimeout(dictationStopSafetyTimerRef.current);
+            dictationStopSafetyTimerRef.current = null;
+          }
+
+          // Jika user baru menekan mikrofon saat sesi sebelumnya sedang ditutup
+          if (sessionId !== dictationSessionIdRef.current) {
+            if (dictationWantStartRef.current) {
+              startDictationSession(true);
+            }
+            return;
+          }
+
+          dictationWantStartRef.current = false;
+          setIsDictating(false);
+        };
+
+        dictationRecRef.current = recognition;
+        dictationIsRunningRef.current = true;
+        setError(null);
+        setIsDictating(true);
+        recognition.start();
+      } catch {
+        dictationIsRunningRef.current = false;
+        dictationRecRef.current = null;
+        if (!dictationRetriedRef.current && dictationWantStartRef.current) {
+          dictationRetriedRef.current = true;
+          dictationRetryTimerRef.current = setTimeout(() => {
+            dictationRetryTimerRef.current = null;
+            if (dictationWantStartRef.current) {
+              startDictationSession(true);
+            }
+          }, 220);
+          return;
         }
         stopDictation();
-      };
+        setError("Tidak dapat memulai mikrofon. Pastikan izin mikrofon aktif.");
+      }
+    },
+    [input, stopDictation]
+  );
 
-      recognition.onend = () => {
-        dictationRecRef.current = null;
-        setIsDictating(false);
-      };
+  const toggleDictation = () => {
+    if (isDictating || dictationWantStartRef.current) {
+      stopDictation();
+      return;
+    }
 
-      dictationRecRef.current = recognition;
+    clearDictationTimers();
+    dictationRetriedRef.current = false;
+    dictationPrefixRef.current = input.trimEnd();
+    dictationFinalRef.current = "";
+    dictationLastFinalIdxRef.current = -1;
+    dictationWantStartRef.current = true;
+
+    // Jika sesi mikrofon sebelumnya masih proses abort/cleanup, tunggu selesai sebentar lalu nyalakan
+    if (dictationIsRunningRef.current || dictationRecRef.current) {
       setError(null);
       setIsDictating(true);
-      recognition.start();
-    } catch {
-      stopDictation();
-      setError("Tidak dapat memulai mikrofon. Pastikan izin mikrofon aktif.");
+      try {
+        dictationRecRef.current?.abort();
+      } catch {
+        dictationRecRef.current = null;
+        dictationIsRunningRef.current = false;
+      }
+      dictationStopSafetyTimerRef.current = setTimeout(() => {
+        dictationStopSafetyTimerRef.current = null;
+        dictationRecRef.current = null;
+        dictationIsRunningRef.current = false;
+        if (dictationWantStartRef.current) {
+          startDictationSession(true);
+        }
+      }, 240);
+      return;
     }
+
+    startDictationSession(true);
   };
 
   const copyMessage = (id: string, text: string) => {
@@ -4815,7 +4975,7 @@ export default function Home() {
           <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
-      {/* ─── MOBILE BACKDROP OVERLAY ────────────────────────────────────────── */}
+      {/* ─── MOBILE BACKDROP OVERLAY (Tanpa blur agar top header selalu jernih) ── */}
       <div
         ref={backdropRef}
         onClick={(e) => {
@@ -4830,24 +4990,24 @@ export default function Home() {
           clearDragStyles();
           setSidebarOpen(false);
         }}
-        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden cursor-pointer transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 bg-black/55 md:hidden cursor-pointer transition-opacity duration-300 ${
           sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
         aria-hidden="true"
       />
 
-      {/* ─── SIDEBAR (Slide Morphing Smooth Drawer) ─────────────────── */}
+      {/* ─── SIDEBAR (Slide Morphing Smooth Drawer, solid surface tanpa blur bleed) ─── */}
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r ${
           isDark
-            ? "border-white/10 bg-black/55 text-zinc-200"
-            : "border-zinc-200/80 bg-white/80 text-zinc-900"
-        } backdrop-blur-xl md:shadow-none overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
+            ? "border-white/10 bg-[#121216] text-zinc-200"
+            : "border-zinc-200/90 bg-white text-zinc-900"
+        } md:shadow-none overflow-hidden transition-[transform,opacity] md:transition-[width,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:static ${
           sidebarOpen
-            ? "visible translate-x-0 opacity-100 scale-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
-            : "max-md:invisible -translate-x-full opacity-0 scale-[0.98] pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
+            ? "visible translate-x-0 opacity-100 w-[84vw] max-w-[320px] md:w-72 lg:w-80"
+            : "max-md:invisible -translate-x-full opacity-0 pointer-events-none md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
         }`}
       >
         <div className="w-full md:w-72 lg:w-80 flex flex-col h-full min-w-[18rem] lg:min-w-[20rem]">
@@ -5814,13 +5974,13 @@ export default function Home() {
                   </button>
                 )}
 
-                {/* Temporary Chat / Mode Samaran Toggle Button (Top Right, ala ChatGPT) */}
+                {/* Obrolan Sementara Toggle Button (Top Right, ala ChatGPT) */}
                 <button
                   type="button"
                   onClick={toggleTemporaryChat}
                   aria-pressed={isTemporaryChat}
-                  title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
-                  aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara (Mode Samaran)"}
+                  title={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
+                  aria-label={isTemporaryChat ? "Tutup Obrolan Sementara" : "Obrolan Sementara"}
                   className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all cursor-pointer shrink-0 shadow-md hover:scale-105 active:scale-95 ${
                     isTemporaryChat
                       ? isDark
@@ -5888,7 +6048,7 @@ export default function Home() {
                   <strong className={`font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
                     Obrolan Sementara
                   </strong>
-                  {" · Mode Samaran · "}
+                  {" · "}
                   <button
                     type="button"
                     onClick={toggleTemporaryChat}
@@ -5907,9 +6067,6 @@ export default function Home() {
               <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto translate-y-4 sm:translate-y-8 md:translate-y-10 px-4">
                 <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
                   Obrolan Sementara
-                </p>
-                <p className={`mt-1.5 text-sm font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
-                  Mode Samaran
                 </p>
                 <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                   Percakapan ini tidak akan disimpan ke database maupun riwayat chat. Saat ditutup, seluruh obrolan langsung hilang.
