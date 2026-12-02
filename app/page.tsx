@@ -9,9 +9,9 @@ import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
 import {
   ModelPicker,
-  type ModelEffort,
-  type ModelOption,
-  type ModelProvider,
+  type ModelCapability,
+  type ModelPickerProvider,
+  type ThinkingEffort,
 } from "@/components/ui/model-picker";
 import {
   ChatBubbleBottomCenterTextIcon,
@@ -471,63 +471,86 @@ function getSystemPrompt(m?: ModelEntry): string {
   );
 }
 
-function mapCategoryToPickerProvider(category: string): ModelProvider {
+function mapCategoryToRailId(category: string): string {
   const cat = category.toLowerCase();
-  if (cat === "usick") return "usick";
   if (cat === "chatgpt") return "openai";
-  if (cat === "claude") return "claude";
-  if (cat === "deepseek") return "deepseek";
-  if (cat === "gemini") return "gemini";
-  if (cat === "qwen") return "qwen";
-  if (cat === "kimi" || cat === "moonshot") return "kimi";
-  if (cat === "ling") return "ling";
-  if (cat === "llama") return "llama";
-  if (cat === "glm") return "glm";
-  if (cat === "minimax") return "minimax";
-  if (cat === "openrouter") return "openrouter";
-  if (cat === "groq") return "groq";
-  if (cat === "ollama") return "ollama";
-  if (cat === "cloudflare") return "cloudflare";
-  return "other";
+  if (cat === "claude") return "anthropic";
+  if (cat === "gemini") return "google";
+  return cat;
+}
+
+function getProviderRailIcon(category: string): React.ReactNode | undefined {
+  // All standard brands (openai, anthropic, google, deepseek, qwen, kimi, llama, groq, ollama, openrouter, cloudflare, glm, minimax)
+  // use their official brand SVG logos & colors built into ModelPicker's ProviderGlyph.
+  if (category.toLowerCase() === "usick") {
+    return <BrainLogo className="size-4 shrink-0" />;
+  }
+  return undefined;
+}
+
+function getModelCapabilities(modelId: string, category: string): ModelCapability[] | undefined {
+  const caps: ModelCapability[] = [];
+  const lower = modelId.toLowerCase();
+  if (
+    category === "Usick" ||
+    category === "DeepSeek" ||
+    category === "ChatGPT" ||
+    category === "Claude" ||
+    category === "Gemini" ||
+    category === "Qwen" ||
+    category === "Kimi" ||
+    category === "GLM" ||
+    category === "OpenRouter" ||
+    lower.includes("r1") ||
+    lower.includes("pro") ||
+    lower.includes("70b")
+  ) {
+    caps.push("reasoning");
+  }
+  if (isVisionSupported(modelId)) {
+    caps.push("image");
+  }
+  return caps.length > 0 ? caps : undefined;
+}
+
+function mapEffortToThinking(effort: "Faster" | "Balanced" | "Max"): ThinkingEffort {
+  if (effort === "Faster") return "low";
+  if (effort === "Balanced") return "medium";
+  return "max";
+}
+
+function mapThinkingToEffort(thinking?: ThinkingEffort): "Faster" | "Balanced" | "Max" | null {
+  if (!thinking) return null;
+  if (thinking === "none" || thinking === "low") return "Faster";
+  if (thinking === "medium") return "Balanced";
+  return "Max";
 }
 
 function getModelShortDescription(m: ModelEntry, category: string): string {
   const id = m.id.toLowerCase();
-  if (category === "Usick") return "Complex reasoning and everyday tasks";
+  if (category === "Usick") return "Asisten AI flagship & penalaran serbaguna";
   if (category === "ChatGPT") {
-    if (id.includes("gpt-5")) return "Professional work and everyday tasks";
-    return "High performance reasoning and daily chat";
+    if (id.includes("gpt-5")) return "Pekerjaan profesional & tugas harian";
+    return "Model GPT performa tinggi & serbaguna";
   }
   if (category === "DeepSeek") {
-    if (id.includes("r1") || id.includes("pro")) return "Complex tasks and extended analysis";
-    return "Fast logic, coding and reasoning";
+    if (id.includes("r1") || id.includes("pro")) return "Penalaran mendalam, riset & pemrograman";
+    return "Cepat untuk logika & coding harian";
   }
-  if (category === "Gemini") return "Fast multimodal analysis and vision";
+  if (category === "Gemini") return "Analisis cepat, vision & konteks luas";
   if (category === "Claude") {
-    if (id.includes("opus")) return "Complex tasks and extended analysis";
-    if (id.includes("haiku")) return "Quick answers and lightweight tasks";
-    return "Everyday tasks and agentic coding";
+    if (id.includes("opus")) return "Tugas kompleks & analisis mendalam";
+    if (id.includes("haiku")) return "Jawaban cepat & tugas ringan";
+    return "Penulisan halus & agentic coding";
   }
-  if (category === "Qwen") return "Fast vision and everyday workloads";
-  if (category === "Kimi") return "Long-context analysis and reasoning";
-  if (category === "Llama") return "Fast open-weights model by Meta";
-  if (category === "GLM") return "Multilingual reasoning by Zhipu AI";
-  if (category === "MiniMax") return "Structured text and fast responses";
-  if (category === "Ling") return "Lightweight fast responses";
-  if (category === "OpenRouter") return "Cloud model via OpenRouter";
-  return `AI model from ${category}`;
-}
-
-function mapEffortToModelEffort(effort: "Faster" | "Balanced" | "Max"): ModelEffort {
-  if (effort === "Faster") return "low";
-  if (effort === "Balanced") return "medium";
-  return "extra";
-}
-
-function mapModelEffortToEffortLevel(effort: ModelEffort): "Faster" | "Balanced" | "Max" {
-  if (effort === "low") return "Faster";
-  if (effort === "medium") return "Balanced";
-  return "Max";
+  if (category === "Qwen") return "Cepat, akurat & mendukung visual";
+  if (category === "Kimi") return "Penalaran konteks panjang";
+  if (category === "Llama") return "Model open-weights cepat dari Meta";
+  if (category === "GLM") return "Model multibahasa & analitis Zhipu";
+  if (category === "MiniMax") return "Generasi teks cepat & terstruktur";
+  if (category === "Ling") return "Ringan & responsif untuk chat cepat";
+  if (category === "OpenRouter") return "Model cloud gratis dari OpenRouter";
+  return `Model AI dari ${category}`;
 }
 
 function LockedFeatureView({
@@ -768,8 +791,8 @@ export default function Home() {
     }
     return "Max";
   });
-  const [uiModelEffort, setUiModelEffort] = useState<ModelEffort>(() =>
-    mapEffortToModelEffort(effortLevel)
+  const [uiThinkingEffort, setUiThinkingEffort] = useState<ThinkingEffort>(() =>
+    mapEffortToThinking(effortLevel)
   );
 
   useEffect(() => {
@@ -778,10 +801,10 @@ export default function Home() {
         localStorage.setItem("usick-effort-level", effortLevel);
       } catch {}
     }
-    setUiModelEffort((prev) => {
+    setUiThinkingEffort((prev) => {
       if (effortLevel === "Faster") return "low";
-      if (effortLevel === "Balanced") return "medium";
-      return prev === "high" ? "high" : "extra";
+      if (effortLevel === "Balanced") return prev === "high" ? "high" : "medium";
+      return "max";
     });
   }, [effortLevel]);
   // Simpan model yang limit beserta timestamp kapan bisa di-reset kembali (default reset: 5 menit)
@@ -3715,43 +3738,57 @@ export default function Home() {
     return posA - posB;
   });
 
-  // Convert ALL models into one ordered, grouped list (no "More models" button).
-  // Usick One is always first at the very top as Default.
+  // Convert ALL dynamic groupedCategories into ModelPickerProvider[] without losing any model.
+  // Usick is always #1 at the top of the list with Usick One as Default.
   const isFreePlan = (subscription?.plan || "free") === "free";
   const nowTs = Date.now();
-  const pickerModels: ModelOption[] = [];
-  for (const group of groupedCategories) {
+  const pickerProviders: ModelPickerProvider[] = groupedCategories.map((group) => {
     const isUsickGroup = group.name === "Usick";
-    for (const m of group.items) {
-      const cleanName = cleanModelLabel(m.label);
-      const isUsick =
-        isUsickGroup ||
-        m.id === "novita:apodex/apodex-1.1-mini" ||
-        m.id.toLowerCase().includes("usick");
-      const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > nowTs);
-      pickerModels.push({
-        id: m.id,
-        name: cleanName,
-        provider: mapCategoryToPickerProvider(group.name),
-        category: group.name,
-        badge: isUsick ? "Default" : undefined,
-        description: getModelShortDescription(m, group.name),
-        requiresUpgrade: isFreePlan && !isUsick,
-        disabled: isDisabled,
-        disabledBadge: "Limit",
-      });
-    }
-  }
+    return {
+      id: mapCategoryToRailId(group.name),
+      name: group.name,
+      icon: getProviderRailIcon(group.name),
+      models: group.items.map((m) => {
+        const cleanName = cleanModelLabel(m.label);
+        const isUsick =
+          isUsickGroup ||
+          m.id === "novita:apodex/apodex-1.1-mini" ||
+          m.id.toLowerCase().includes("usick");
+        const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > nowTs);
+        return {
+          id: m.id,
+          name: cleanName,
+          description: getModelShortDescription(m, group.name),
+          available: true,
+          capabilities: getModelCapabilities(m.id, group.name),
+          thinking: ["low", "medium", "high", "max"] as const,
+          defaultThinking: isFreePlan ? "medium" : "max",
+          badge: isUsick ? "Default" : undefined,
+          requiresUpgrade: isFreePlan && !isUsick,
+          disabled: isDisabled,
+          disabledBadge: "Limit",
+        };
+      }),
+    };
+  });
 
-  if (pickerModels.length === 0 && FALLBACK_MODELS.length > 0) {
+  if (pickerProviders.length === 0 && FALLBACK_MODELS.length > 0) {
     const fallbackUsick = FALLBACK_MODELS[0];
-    pickerModels.push({
-      id: fallbackUsick.id,
-      name: cleanModelLabel(fallbackUsick.label),
-      provider: "usick",
-      category: "Usick",
-      badge: "Default",
-      description: getModelShortDescription(fallbackUsick, "Usick"),
+    pickerProviders.push({
+      id: "usick",
+      name: "Usick",
+      icon: getProviderRailIcon("Usick"),
+      models: [
+        {
+          id: fallbackUsick.id,
+          name: cleanModelLabel(fallbackUsick.label),
+          description: getModelShortDescription(fallbackUsick, "Usick"),
+          capabilities: ["reasoning", "image"],
+          thinking: ["low", "medium", "high", "max"],
+          defaultThinking: isFreePlan ? "medium" : "max",
+          badge: "Default",
+        },
+      ],
     });
   }
 
@@ -3989,34 +4026,39 @@ export default function Home() {
 
             {/* LLM Selector Button (ModelPicker) */}
             <ModelPicker
+              providers={pickerProviders}
               value={activeModelObj.id}
               defaultValue={FALLBACK_MODELS[0].id}
-              models={pickerModels}
-              onValueChange={(nextId) => setModel(nextId)}
-              effort={uiModelEffort}
-              defaultEffort={isFreePlan ? "medium" : "extra"}
-              lockedEfforts={isFreePlan ? ["high", "extra"] : undefined}
-              onEffortChange={(next) => {
-                setUiModelEffort(next);
-                setEffortLevel(mapModelEffortToEffortLevel(next));
+              thinking={uiThinkingEffort}
+              defaultThinking={isFreePlan ? "medium" : "max"}
+              lockedThinking={isFreePlan ? ["max"] : undefined}
+              onValueChange={(nextId, _providerId, nextThinking) => {
+                setModel(nextId);
+                if (nextThinking) {
+                  setUiThinkingEffort(
+                    isFreePlan && nextThinking === "max" ? "medium" : nextThinking
+                  );
+                }
+                const mappedEffort = mapThinkingToEffort(nextThinking);
+                if (mappedEffort && !(isFreePlan && mappedEffort === "Max")) {
+                  setEffortLevel(mappedEffort);
+                }
               }}
-              onUpgrade={(modelId) => {
-                const target = models.find((m) => m.id === modelId);
-                setSelectedLockedModelName(target ? cleanModelLabel(target.label) : "Model Pro");
+              onUpgrade={(_modelId, modelName) => {
+                setSelectedLockedModelName(modelName);
                 setShowUpgradeModal(true);
               }}
-              onEffortUpgrade={(effortId) => {
-                setSelectedLockedModelName(`Upaya Penalaran: ${effortId === "extra" ? "Extra" : "High"} (Pro)`);
+              onThinkingUpgrade={() => {
+                setSelectedLockedModelName("Upaya Penalaran: Max (Pro)");
                 setShowUpgradeModal(true);
               }}
               side="top"
               align="start"
-              footer="Choose a model from Usick, OpenAI, DeepSeek, Gemini, Anthropic, or others. Availability depends on your provider."
-              className={
+              className={`max-w-[160px] sm:max-w-[230px] shrink-0 ${
                 isDark
-                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 border border-zinc-700/60 text-zinc-200 hover:text-white"
-                  : "bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200 text-zinc-800 hover:text-black"
-              }
+                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 ring-zinc-700/60 text-zinc-200 hover:text-white data-[state=open]:bg-zinc-700/80"
+                  : "bg-zinc-100 hover:bg-zinc-200/80 ring-zinc-200 text-zinc-800 hover:text-black data-[state=open]:bg-zinc-200/80"
+              }`}
             />
 
             {/* Browse Toggle Switch */}
