@@ -7362,7 +7362,7 @@ export default function Home() {
             {/* ─── HERO / EMPTY STATE (Animated Avatar without Box, Centered) ─── */}
             {messages.length === 0 && (isTemporaryChat ? (
               <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in-0 duration-300 py-2 sm:py-4 w-full max-w-md mx-auto my-auto -translate-y-4 sm:-translate-y-2 px-4">
-                <div className="relative mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
+                <div className="relative pt-4 mb-3.5 sm:mb-4 flex items-center justify-center select-none pointer-events-auto">
                   <Avatar
                     size="md"
                     shape="circle"
@@ -7370,6 +7370,7 @@ export default function Home() {
                     lookAround={true}
                     isDark={isDark}
                     color="theme"
+                    cowboyHat={true}
                     className="hover:scale-105 transition-transform select-none"
                   />
                 </div>
