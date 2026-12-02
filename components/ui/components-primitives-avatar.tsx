@@ -459,13 +459,12 @@ export function Avatar({
   }, [lookAround, size]);
 
   const hatSizes: Record<AvatarSize, string> = {
-    sm: "-top-3.5 w-11 h-6",
-    md: "-top-5 w-[66px] h-[36px]",
-    lg: "-top-6 w-[86px] h-[47px]",
-    xl: "-top-7 w-[106px] h-[58px]",
+    sm: "-top-[16px] w-[30px] h-[18px]",
+    md: "-top-[24px] w-[46px] h-[27px]",
+    lg: "-top-[32px] w-[62px] h-[36px]",
+    xl: "-top-[40px] w-[78px] h-[45px]",
   };
-  const hatGradId = `av-hat-${uid.replace(/\W/g, "")}`;
-  const brimGradId = `av-brim-${uid.replace(/\W/g, "")}`;
+  const hatFill = isDark ? "#f4f4f5" : "#18181b";
 
   return (
     <>
@@ -594,90 +593,31 @@ export function Avatar({
         {cowboyHat && (
           <svg
             aria-hidden="true"
-            viewBox="0 0 80 44"
+            viewBox="0 0 24 14"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
             className={[
-              "pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 animate-in fade-in-0 zoom-in-95 duration-200",
+              "pointer-events-none absolute left-1/2 -translate-x-1/2 -rotate-[8deg] origin-bottom z-20 animate-in fade-in-0 zoom-in-95 duration-200",
               hatSizes[size] ?? hatSizes.md,
             ].join(" ")}
             style={{
               filter: isDark
-                ? "drop-shadow(0 3px 5px rgba(0,0,0,0.55))"
-                : "drop-shadow(0 3px 5px rgba(0,0,0,0.28))",
+                ? "drop-shadow(0 2px 4px rgba(0,0,0,0.45))"
+                : "drop-shadow(0 2px 4px rgba(0,0,0,0.18))",
             }}
           >
-            <defs>
-              <linearGradient id={hatGradId} x1="40" y1="4" x2="40" y2="30" gradientUnits="userSpaceOnUse">
-                {isDark ? (
-                  <>
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="65%" stopColor="#f4f4f5" />
-                    <stop offset="100%" stopColor="#d4d4d8" />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="#3f3f46" />
-                    <stop offset="65%" stopColor="#18181b" />
-                    <stop offset="100%" stopColor="#09090b" />
-                  </>
-                )}
-              </linearGradient>
-              <linearGradient id={brimGradId} x1="6" y1="20" x2="74" y2="34" gradientUnits="userSpaceOnUse">
-                {isDark ? (
-                  <>
-                    <stop offset="0%" stopColor="#e4e4e7" />
-                    <stop offset="50%" stopColor="#ffffff" />
-                    <stop offset="100%" stopColor="#d4d4d8" />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="#18181b" />
-                    <stop offset="50%" stopColor="#27272a" />
-                    <stop offset="100%" stopColor="#09090b" />
-                  </>
-                )}
-              </linearGradient>
-            </defs>
-
-            {/* Crown dengan lekuk tengah khas topi cowboy */}
+            {/* Siluet 2D solid mengikuti bentuk topi ikon samaran (tanpa outline) */}
             <path
-              d="M21 27 C22 18 24.5 9.5 29 7.2 C32.8 5.3 36.8 8.8 40 8.8 C43.2 8.8 47.2 5.3 51 7.2 C55.5 9.5 58 18 59 27 Z"
-              fill={`url(#${hatGradId})`}
-              stroke={isDark ? "rgba(9,9,11,0.2)" : "rgba(255,255,255,0.16)"}
-              strokeWidth="1.2"
-              strokeLinejoin="round"
+              d="M5 9.3L6.575 4.456A2 2 0 0 1 8.5 3H12a2 2 0 0 0 .862-.195l1.276-.61a2 2 0 0 1 2.752 1.148L19 9.3Z"
+              fill={hatFill}
             />
-            {/* Crease highlight halus */}
-            <path
-              d="M30.5 9.5 C34 11 46 11 49.5 9.5"
-              stroke={isDark ? "rgba(9,9,11,0.16)" : "rgba(255,255,255,0.18)"}
-              strokeWidth="1.2"
-              strokeLinecap="round"
-            />
-            {/* Pita topi kontras */}
-            <path
-              d="M21.4 23.2 Q40 27.6 58.6 23.2 L59.1 27.2 Q40 31.6 20.9 27.2 Z"
-              fill={isDark ? "#18181b" : "#f4f4f5"}
-            />
-            {/* Gesper pita tipis */}
             <rect
-              x="36.5"
-              y="24.2"
-              width="7"
-              height="4.4"
-              rx="1.2"
-              fill="none"
-              stroke={isDark ? "#d4d4d8" : "#27272a"}
-              strokeWidth="1.1"
-            />
-            {/* Brim melengkung ke atas di kedua sisi */}
-            <path
-              d="M5.5 20.2 C11.5 30.2 23.5 34.4 40 34.4 C56.5 34.4 68.5 30.2 74.5 20.2 C72.8 18.2 70.2 19.6 67.8 22 C61.2 28.2 51.8 29.8 40 29.8 C28.2 29.8 18.8 28.2 12.2 22 C9.8 19.6 7.2 18.2 5.5 20.2 Z"
-              fill={`url(#${brimGradId})`}
-              stroke={isDark ? "rgba(9,9,11,0.24)" : "rgba(255,255,255,0.18)"}
-              strokeWidth="1.2"
-              strokeLinejoin="round"
+              x="1.6"
+              y="10.5"
+              width="20.8"
+              height="2.2"
+              rx="1.1"
+              fill={hatFill}
             />
           </svg>
         )}
