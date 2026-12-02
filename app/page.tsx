@@ -2401,6 +2401,9 @@ export default function Home() {
       mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
+      mainRef.current.style.borderTopLeftRadius = "";
+      mainRef.current.style.borderBottomLeftRadius = "";
+      mainRef.current.style.overflow = "";
       mainRef.current.style.removeProperty("--drawer-from-x");
       mainRef.current.style.removeProperty("--drawer-to-x");
       mainRef.current.style.removeProperty("--drawer-dur");
@@ -2480,6 +2483,9 @@ export default function Home() {
       if (main) {
         main.style.animation = "none";
         main.style.transition = "none";
+        main.style.borderTopLeftRadius = "28px";
+        main.style.borderBottomLeftRadius = "28px";
+        main.style.overflow = "hidden";
       }
       if (backdrop) {
         backdrop.style.animation = "none";
@@ -6270,7 +6276,7 @@ export default function Home() {
       <aside
         ref={sidebarRef}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed inset-y-0 left-0 z-50 flex max-md:w-[78vw] max-md:max-w-[300px] md:max-w-none flex-col border-r ${
+        className={`fixed inset-y-0 left-0 z-50 flex max-md:w-[78vw] max-md:max-w-[300px] md:max-w-none flex-col md:border-r ${
           isDark
             ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
@@ -6882,10 +6888,12 @@ export default function Home() {
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
         className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] ${
-          sidebarOpen ? "max-md:[transform:translate3d(min(78vw,300px),0,0)]" : "max-md:[transform:translate3d(0,0,0)]"
+          sidebarOpen
+            ? "max-md:[transform:translate3d(min(78vw,300px),0,0)] max-md:rounded-l-[28px] max-md:overflow-hidden"
+            : "max-md:[transform:translate3d(0,0,0)] max-md:rounded-none"
         }`}
       >
-        {/* Overlay ketuk-tutup di atas halaman utama (ikut bergeser bersama main, menyisakan halaman chat terlihat jelas) */}
+        {/* Overlay ketuk-tutup di atas halaman utama (ujung atas & bawah rounded ala ChatGPT mobile) */}
         <div
           ref={backdropRef}
           data-drawer-backdrop="true"
@@ -6902,7 +6910,9 @@ export default function Home() {
             clearDragStyles();
             setSidebarOpen(false);
           }}
-          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
+          className={`absolute inset-0 z-40 md:hidden cursor-pointer rounded-l-[28px] border-l border-y ${
+            isDark ? "bg-black/30 border-white/15" : "bg-black/15 border-black/15"
+          } transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
             sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
           }`}
           aria-hidden="true"
