@@ -7044,11 +7044,6 @@ export default function Home() {
               : "opacity-0 duration-[170ms] delay-[230ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
           }`}
         >
-          <div
-            className={`absolute inset-y-0 left-0 w-px ${
-              isDark ? "bg-white/[0.16]" : "bg-black/[0.12]"
-            }`}
-          />
           <svg
             ref={topCornerRef}
             data-drawer-corner-svg="true"
@@ -7061,11 +7056,6 @@ export default function Home() {
             fill="none"
           >
             <path d="M0 0H38A38 38 0 0 0 0 38Z" fill={isDark ? "#141414" : "#ffffff"} />
-            <path
-              d="M38 0.5A37.5 37.5 0 0 0 0.5 38"
-              stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)"}
-              strokeWidth="1"
-            />
           </svg>
           <svg
             ref={bottomCornerRef}
@@ -7079,11 +7069,6 @@ export default function Home() {
             fill="none"
           >
             <path d="M0 38H38A38 38 0 0 1 0 0Z" fill={isDark ? "#141414" : "#ffffff"} />
-            <path
-              d="M38 37.5A37.5 37.5 0 0 1 0.5 0"
-              stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)"}
-              strokeWidth="1"
-            />
           </svg>
         </div>
 
