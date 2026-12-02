@@ -7,6 +7,11 @@ import { IntroLoader, useAppInitializer } from "./components/IntroLoader";
 import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
+import {
+  consumeSseTranscript,
+  downsampleToInt16,
+  encodeWav16kMono,
+} from "@/lib/voice-pcm";
 import { Loader2, MessageCircleDashed, Mic, Square } from "lucide-react";
 import {
   ModelPicker,
@@ -786,6 +791,7 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [micVoiceActive, setMicVoiceActive] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const dictationRecRef = useRef<any>(null);
   const dictationActiveRef = useRef<boolean>(false);
@@ -798,15 +804,23 @@ export default function Home() {
   const dictationPrefixRef = useRef<string>("");
   const dictationFinalRef = useRef<string>("");
   const dictationLastFinalIdxRef = useRef<number>(-1);
+  const dictationCommittedRef = useRef<string>("");
+  const dictationDisplayedInterimRef = useRef<string>("");
+  const dictationTargetInterimRef = useRef<string>("");
+  const dictationWordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const dictationInterimAbortRef = useRef<AbortController | null>(null);
   const dictationMediaRecorderRef = useRef<MediaRecorder | null>(null);
   const dictationMediaStreamRef = useRef<MediaStream | null>(null);
   const dictationAudioCtxRef = useRef<AudioContext | null>(null);
+  const dictationScriptNodeRef = useRef<ScriptProcessorNode | null>(null);
+  const dictationZeroGainRef = useRef<GainNode | null>(null);
   const dictationVadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dictationNextSeqRef = useRef<number>(0);
   const dictationCommitSeqRef = useRef<number>(0);
   const dictationResultsMapRef = useRef<Map<number, string>>(new Map());
   const dictationPendingUploadsRef = useRef<number>(0);
   const dictationStartingRef = useRef<boolean>(false);
+  const dictationStopFlushRef = useRef<(() => void) | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -3674,10 +3688,123 @@ export default function Home() {
     }
   }, [input]);
 
+  const syncLiveInput = useCallback(() => {
+    if (dictationCancelledRef.current) return;
+    const combined = [
+      dictationPrefixRef.current,
+      dictationCommittedRef.current,
+      dictationDisplayedInterimRef.current,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    setInput(combined);
+    requestAnimationFrame(() => {
+      autoResize();
+    });
+  }, []);
+
+  const stopWordRevealTimer = useCallback(() => {
+    if (dictationWordTimerRef.current) {
+      clearInterval(dictationWordTimerRef.current);
+      dictationWordTimerRef.current = null;
+    }
+  }, []);
+
+  const pushTargetInterim = useCallback(
+    (nextText: string, immediate = false) => {
+      if (dictationCancelledRef.current) return;
+      const clean = nextText.trim();
+      dictationTargetInterimRef.current = clean;
+
+      if (immediate) {
+        stopWordRevealTimer();
+        dictationDisplayedInterimRef.current = clean;
+        syncLiveInput();
+        return;
+      }
+
+      if (!clean) return;
+
+      if (!dictationWordTimerRef.current) {
+        dictationWordTimerRef.current = setInterval(() => {
+          if (dictationCancelledRef.current) {
+            stopWordRevealTimer();
+            return;
+          }
+          const targetWords = dictationTargetInterimRef.current
+            .split(/\s+/)
+            .filter(Boolean);
+          const currWords = dictationDisplayedInterimRef.current
+            .split(/\s+/)
+            .filter(Boolean);
+
+          if (targetWords.length === 0) {
+            dictationDisplayedInterimRef.current = "";
+            syncLiveInput();
+            stopWordRevealTimer();
+            return;
+          }
+
+          let common = 0;
+          while (
+            common < currWords.length &&
+            common < targetWords.length &&
+            currWords[common] === targetWords[common]
+          ) {
+            common += 1;
+          }
+
+          let nextDisplayed: string;
+          if (common < currWords.length && currWords.length > targetWords.length) {
+            nextDisplayed = targetWords.join(" ");
+          } else if (common < currWords.length) {
+            const nextCount = Math.min(targetWords.length, currWords.length);
+            nextDisplayed = targetWords.slice(0, nextCount).join(" ");
+          } else if (currWords.length < targetWords.length) {
+            nextDisplayed = targetWords.slice(0, currWords.length + 1).join(" ");
+          } else {
+            nextDisplayed = targetWords.join(" ");
+          }
+
+          if (nextDisplayed !== dictationDisplayedInterimRef.current) {
+            dictationDisplayedInterimRef.current = nextDisplayed;
+            syncLiveInput();
+          }
+
+          if (nextDisplayed === dictationTargetInterimRef.current) {
+            stopWordRevealTimer();
+          }
+        }, 38);
+      }
+    },
+    [stopWordRevealTimer, syncLiveInput]
+  );
+
   const releaseFallbackMedia = useCallback(() => {
+    setMicVoiceActive(false);
+    dictationStopFlushRef.current = null;
     if (dictationVadTimerRef.current) {
       clearInterval(dictationVadTimerRef.current);
       dictationVadTimerRef.current = null;
+    }
+    if (dictationInterimAbortRef.current) {
+      try {
+        dictationInterimAbortRef.current.abort();
+      } catch {}
+      dictationInterimAbortRef.current = null;
+    }
+    if (dictationScriptNodeRef.current) {
+      try {
+        dictationScriptNodeRef.current.onaudioprocess = null;
+        dictationScriptNodeRef.current.disconnect();
+      } catch {}
+      dictationScriptNodeRef.current = null;
+    }
+    if (dictationZeroGainRef.current) {
+      try {
+        dictationZeroGainRef.current.disconnect();
+      } catch {}
+      dictationZeroGainRef.current = null;
     }
     if (dictationMediaStreamRef.current) {
       try {
@@ -3709,26 +3836,30 @@ export default function Home() {
     }
 
     if (pieces.length > 0 && !dictationCancelledRef.current) {
+      stopWordRevealTimer();
+      dictationDisplayedInterimRef.current = "";
+      dictationTargetInterimRef.current = "";
       const joined = pieces.join(" ");
-      setInput((prev) => {
-        const base = prev.trimEnd();
-        return base ? `${base} ${joined}` : joined;
-      });
+      dictationCommittedRef.current = dictationCommittedRef.current
+        ? `${dictationCommittedRef.current} ${joined}`
+        : joined;
+      syncLiveInput();
       requestAnimationFrame(() => {
-        autoResize();
         textareaRef.current?.focus();
       });
     }
-  }, []);
+  }, [stopWordRevealTimer, syncLiveInput]);
 
   const enqueueSegmentTranscription = useCallback(
-    (audioBlob: Blob, recordedMime: string) => {
+    (audioBlob: Blob, recordedMime: string, isFinalUpload = true) => {
       const seq = dictationNextSeqRef.current++;
       dictationPendingUploadsRef.current += 1;
-      setIsTranscribing(true);
+      if (isFinalUpload) {
+        setIsTranscribing(true);
+      }
 
-      const cleanMime = (recordedMime || "audio/webm").split(";")[0].trim() || "audio/webm";
-      void fetch("/api/voice/transcribe", {
+      const cleanMime = (recordedMime || "audio/wav").split(";")[0].trim() || "audio/wav";
+      void fetch("/api/voice/transcribe?stream=1", {
         method: "POST",
         headers: {
           "Content-Type": cleanMime,
@@ -3737,15 +3868,19 @@ export default function Home() {
         body: audioBlob,
       })
         .then(async (res) => {
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
+          const result = await consumeSseTranscript(res, (partial) => {
+            if (!dictationCancelledRef.current && seq === dictationCommitSeqRef.current) {
+              pushTargetInterim(partial, false);
+            }
+          });
+          if (result.error) {
             if (!dictationCancelledRef.current) {
-              setMicError(data?.error || "Gagal mengubah suara menjadi teks.");
+              setMicError(result.error);
             }
             dictationResultsMapRef.current.set(seq, "");
             return;
           }
-          const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+          const transcript = result.text.trim();
           dictationResultsMapRef.current.set(seq, dictationCancelledRef.current ? "" : transcript);
         })
         .catch(() => {
@@ -3761,11 +3896,16 @@ export default function Home() {
             dictationPendingUploadsRef.current - 1
           );
           if (dictationPendingUploadsRef.current === 0) {
+            stopWordRevealTimer();
+            if (dictationDisplayedInterimRef.current !== dictationTargetInterimRef.current) {
+              dictationDisplayedInterimRef.current = dictationTargetInterimRef.current;
+              syncLiveInput();
+            }
             setIsTranscribing(false);
           }
         });
     },
-    [flushOrderedTranscripts]
+    [flushOrderedTranscripts, pushTargetInterim, stopWordRevealTimer, syncLiveInput]
   );
 
   const stopDictation = useCallback(
@@ -3774,6 +3914,7 @@ export default function Home() {
       dictationPendingStartRef.current = false;
       dictationCancelledRef.current = cancel;
       setIsDictating(false);
+      setMicVoiceActive(false);
 
       if (dictationVadTimerRef.current) {
         clearInterval(dictationVadTimerRef.current);
@@ -3781,8 +3922,22 @@ export default function Home() {
       }
 
       if (cancel) {
+        stopWordRevealTimer();
         dictationResultsMapRef.current.clear();
         dictationCommitSeqRef.current = dictationNextSeqRef.current;
+        dictationDisplayedInterimRef.current = "";
+        dictationTargetInterimRef.current = "";
+      } else {
+        // Segera flush sisa audio PCM yang sedang direkam sebelum menutup mikrofon
+        if (dictationStopFlushRef.current) {
+          try {
+            dictationStopFlushRef.current();
+          } catch {}
+          dictationStopFlushRef.current = null;
+        }
+        if (dictationTargetInterimRef.current) {
+          pushTargetInterim(dictationTargetInterimRef.current, true);
+        }
       }
 
       const rec = dictationRecRef.current;
@@ -3834,7 +3989,7 @@ export default function Home() {
       }
       releaseFallbackMedia();
     },
-    [releaseFallbackMedia]
+    [pushTargetInterim, releaseFallbackMedia, stopWordRevealTimer]
   );
 
   useEffect(() => {
@@ -3845,7 +4000,7 @@ export default function Home() {
 
   const startFallbackMediaRecorder = useCallback(async () => {
     if (dictationStartingRef.current || typeof window === "undefined") return;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setIsDictating(false);
       dictationActiveRef.current = false;
       setMicError("Browser ini belum mendukung fitur mikrofon. Coba gunakan Safari atau Chrome terbaru.");
@@ -3855,13 +4010,17 @@ export default function Home() {
     dictationStartingRef.current = true;
     dictationActiveRef.current = true;
     dictationCancelledRef.current = false;
+    dictationPrefixRef.current = input.trimEnd();
+    dictationCommittedRef.current = "";
+    dictationDisplayedInterimRef.current = "";
+    dictationTargetInterimRef.current = "";
     dictationResultsMapRef.current.clear();
     dictationCommitSeqRef.current = dictationNextSeqRef.current;
     setMicError(null);
     setError(null);
     setIsDictating(true);
 
-    // Sinkron di dalam user-gesture click agar iOS Safari mengizinkan AudioContext untuk VAD
+    // Sinkron di dalam klik agar iOS Safari mengizinkan AudioContext langsung
     let audioCtx: AudioContext | null = null;
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -3910,188 +4069,374 @@ export default function Home() {
       dictationMediaStreamRef.current = stream;
       dictationAudioCtxRef.current = audioCtx;
 
-      let analyser: AnalyserNode | null = null;
-      let vadBuffer: Uint8Array<ArrayBuffer> | null = null;
-      if (audioCtx) {
+      // Fallback legacy MediaRecorder jika AudioContext / ScriptProcessor tidak aktif di perangkat
+      const startLegacyMediaRecorder = () => {
+        if (!dictationActiveRef.current || dictationMediaStreamRef.current !== stream) return;
+        if (typeof MediaRecorder === "undefined") {
+          setMicError("Browser tidak mendukung perekaman audio mikrofon.");
+          stopDictation(true);
+          return;
+        }
+
+        const preferredTypes = [
+          "audio/webm;codecs=opus",
+          "audio/webm",
+          "audio/mp4",
+          "audio/ogg;codecs=opus",
+          "audio/ogg",
+        ];
+        let chosenMime = "";
+        if (typeof MediaRecorder.isTypeSupported === "function") {
+          for (const candidate of preferredTypes) {
+            if (MediaRecorder.isTypeSupported(candidate)) {
+              chosenMime = candidate;
+              break;
+            }
+          }
+        }
+
+        let segStartedAt = Date.now();
+        let segHasSpeech = false;
+        let segLastSpeechAt = 0;
+        let segRotating = false;
+        let sessionLastSpeechAt = Date.now();
+
+        const startSegment = () => {
+          if (!dictationActiveRef.current || dictationMediaStreamRef.current !== stream) {
+            releaseFallbackMedia();
+            return;
+          }
+
+          const segChunks: Blob[] = [];
+          segStartedAt = Date.now();
+          segHasSpeech = false;
+          segLastSpeechAt = 0;
+          segRotating = false;
+
+          let recorder: MediaRecorder;
+          try {
+            const opts: MediaRecorderOptions = {};
+            if (chosenMime) opts.mimeType = chosenMime;
+            if (chosenMime.includes("webm") || chosenMime.includes("ogg")) {
+              opts.audioBitsPerSecond = 24000;
+            }
+            recorder =
+              Object.keys(opts).length > 0
+                ? new MediaRecorder(stream, opts)
+                : new MediaRecorder(stream);
+          } catch {
+            recorder = new MediaRecorder(stream);
+          }
+
+          dictationMediaRecorderRef.current = recorder;
+
+          recorder.ondataavailable = (ev: BlobEvent) => {
+            if (ev.data && ev.data.size > 0) {
+              segChunks.push(ev.data);
+            }
+          };
+
+          recorder.onerror = () => {
+            if (dictationMediaRecorderRef.current === recorder) {
+              dictationMediaRecorderRef.current = null;
+            }
+          };
+
+          recorder.onstop = () => {
+            const recordedMime = recorder.mimeType || chosenMime || "audio/webm";
+            const isStillActive = dictationActiveRef.current;
+
+            if (segChunks.length > 0 && !dictationCancelledRef.current) {
+              const audioBlob = new Blob(segChunks, { type: recordedMime });
+              if (audioBlob.size >= 400 && (segHasSpeech || !isStillActive)) {
+                enqueueSegmentTranscription(audioBlob, recordedMime);
+              }
+            }
+
+            if (isStillActive && dictationMediaStreamRef.current === stream) {
+              startSegment();
+            } else {
+              releaseFallbackMedia();
+            }
+          };
+
+          try {
+            recorder.start();
+          } catch {
+            recorder.start(250);
+          }
+        };
+
+        startSegment();
+
+        dictationVadTimerRef.current = setInterval(() => {
+          if (!dictationActiveRef.current) return;
+          const rec = dictationMediaRecorderRef.current;
+          if (!rec || rec.state !== "recording" || segRotating) return;
+
+          const now = Date.now();
+          if (now - sessionLastSpeechAt >= 45000) {
+            stopDictation(false);
+            return;
+          }
+          if (now - segStartedAt >= 5000) {
+            segHasSpeech = true;
+            segRotating = true;
+            try {
+              rec.stop();
+            } catch {
+              segRotating = false;
+            }
+          }
+        }, 120);
+      };
+
+      // Jalur utama: Continuous 16kHz Mono PCM + Rolling Live SSE Streaming
+      let pcmFramesSeen = 0;
+      let scriptNode: ScriptProcessorNode | null = null;
+
+      if (audioCtx && typeof audioCtx.createScriptProcessor === "function") {
         try {
           if (audioCtx.state === "suspended") {
             await audioCtx.resume().catch(() => {});
           }
+
           const source = audioCtx.createMediaStreamSource(stream);
-          analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 1024;
-          source.connect(analyser);
-          vadBuffer = new Uint8Array(new ArrayBuffer(analyser.fftSize));
-        } catch {
-          analyser = null;
-          vadBuffer = null;
-        }
-      }
+          scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
+          const zeroGain = audioCtx.createGain();
+          zeroGain.gain.value = 0;
 
-      const preferredTypes = [
-        "audio/webm;codecs=opus",
-        "audio/webm",
-        "audio/mp4",
-        "audio/ogg;codecs=opus",
-        "audio/ogg",
-      ];
-      let chosenMime = "";
-      if (typeof MediaRecorder.isTypeSupported === "function") {
-        for (const candidate of preferredTypes) {
-          if (MediaRecorder.isTypeSupported(candidate)) {
-            chosenMime = candidate;
-            break;
-          }
-        }
-      }
+          source.connect(scriptNode);
+          scriptNode.connect(zeroGain);
+          zeroGain.connect(audioCtx.destination);
 
-      let segStartedAt = Date.now();
-      let segHasSpeech = false;
-      let segLastSpeechAt = 0;
-      let segRotating = false;
-      let sessionLastSpeechAt = Date.now();
-      let noiseFloor = 0.01;
-      let vadEverHeardSignal = false;
+          dictationScriptNodeRef.current = scriptNode;
+          dictationZeroGainRef.current = zeroGain;
 
-      const startSegment = () => {
-        if (!dictationActiveRef.current || dictationMediaStreamRef.current !== stream) {
-          releaseFallbackMedia();
-          return;
-        }
+          const nativeRate = audioCtx.sampleRate || 48000;
+          let preSpeechRing: Int16Array[] = [];
+          let uttChunks: Int16Array[] = [];
+          let uttSamples = 0;
+          let uttSpeechStartedAt = 0;
+          let uttLastSpeechAt = 0;
+          let uttHasSpeech = false;
+          let noiseFloor = 0.003;
+          let sessionLastVoiceAt = Date.now();
+          let voiceActiveUi = false;
 
-        const segChunks: Blob[] = [];
-        segStartedAt = Date.now();
-        segHasSpeech = false;
-        segLastSpeechAt = 0;
-        segRotating = false;
+          let interimInFlight = false;
+          let lastInterimSentSamples = 0;
+          let lastInterimAt = 0;
 
-        let recorder: MediaRecorder;
-        try {
-          const opts: MediaRecorderOptions = {};
-          if (chosenMime) opts.mimeType = chosenMime;
-          // Hanya set bitrate rendah pada WebM Opus; biarkan iOS MP4 AAC memakai bitrate native agar audio bersih
-          if (chosenMime.includes("webm") || chosenMime.includes("ogg")) {
-            opts.audioBitsPerSecond = 24000;
-          }
-          recorder = Object.keys(opts).length > 0
-            ? new MediaRecorder(stream, opts)
-            : new MediaRecorder(stream);
-        } catch {
-          recorder = new MediaRecorder(stream);
-        }
-
-        dictationMediaRecorderRef.current = recorder;
-
-        recorder.ondataavailable = (ev: BlobEvent) => {
-          if (ev.data && ev.data.size > 0) {
-            segChunks.push(ev.data);
-          }
-        };
-
-        recorder.onerror = () => {
-          if (dictationMediaRecorderRef.current === recorder) {
-            dictationMediaRecorderRef.current = null;
-          }
-        };
-
-        recorder.onstop = () => {
-          const recordedMime = recorder.mimeType || chosenMime || "audio/webm";
-          const elapsed = Date.now() - segStartedAt;
-          const hadSpeech = segHasSpeech;
-          const isStillActive = dictationActiveRef.current;
-
-          if (segChunks.length > 0 && !dictationCancelledRef.current) {
-            const audioBlob = new Blob(segChunks, { type: recordedMime });
-            const shouldUpload =
-              audioBlob.size >= 400 &&
-              (hadSpeech || !vadEverHeardSignal || !analyser || (!isStillActive && elapsed >= 300));
-            if (shouldUpload) {
-              enqueueSegmentTranscription(audioBlob, recordedMime);
-            }
-          }
-
-          if (isStillActive && dictationMediaStreamRef.current === stream) {
-            startSegment();
-          } else {
-            releaseFallbackMedia();
-          }
-        };
-
-        try {
-          recorder.start();
-        } catch {
-          recorder.start(250);
-        }
-      };
-
-      startSegment();
-
-      // Pantau jeda bicara setiap 80ms: kirim tepat saat jeda 500ms setelah berbicara agar kalimat utuh (tidak terpotong di tengah kata)
-      dictationVadTimerRef.current = setInterval(() => {
-        if (!dictationActiveRef.current) return;
-        const rec = dictationMediaRecorderRef.current;
-        if (!rec || rec.state !== "recording" || segRotating) return;
-
-        const now = Date.now();
-        const segElapsed = now - segStartedAt;
-
-        if (analyser && vadBuffer && audioCtx?.state === "running") {
-          analyser.getByteTimeDomainData(vadBuffer);
-          let sumSq = 0;
-          for (let i = 0; i < vadBuffer.length; i++) {
-            const norm = (vadBuffer[i] - 128) / 128;
-            sumSq += norm * norm;
-          }
-          const rms = Math.sqrt(sumSq / vadBuffer.length);
-          if (rms > 0.0005) {
-            vadEverHeardSignal = true;
-          }
-
-          if (vadEverHeardSignal) {
-            const threshold = Math.max(0.013, noiseFloor * 2.1);
-
-            if (rms > threshold) {
-              segHasSpeech = true;
-              segLastSpeechAt = now;
-              sessionLastSpeechAt = now;
-            } else {
-              noiseFloor = Math.min(0.025, Math.max(0.004, noiseFloor * 0.95 + rms * 0.05));
-            }
-
+          const triggerInterimPreview = () => {
             if (
-              (segHasSpeech && segLastSpeechAt > 0 && now - segLastSpeechAt >= 1100) ||
-              (segHasSpeech && segElapsed >= 12000)
+              !dictationActiveRef.current ||
+              dictationCancelledRef.current ||
+              interimInFlight ||
+              uttSamples < 4800
             ) {
-              segRotating = true;
-              try {
-                rec.stop();
-              } catch {
-                segRotating = false;
-              }
               return;
             }
 
-            if (now - sessionLastSpeechAt >= 20000) {
+            if (dictationInterimAbortRef.current) {
+              try {
+                dictationInterimAbortRef.current.abort();
+              } catch {}
+            }
+            const abortCtrl = new AbortController();
+            dictationInterimAbortRef.current = abortCtrl;
+
+            interimInFlight = true;
+            lastInterimSentSamples = uttSamples;
+            lastInterimAt = Date.now();
+
+            const snapshotChunks = uttChunks.slice();
+            const snapshotSamples = uttSamples;
+            const wavBlob = encodeWav16kMono(snapshotChunks, snapshotSamples, 16000);
+
+            void fetch("/api/voice/transcribe?stream=1", {
+              method: "POST",
+              headers: {
+                "Content-Type": "audio/wav",
+                "X-Audio-Mime": "audio/wav",
+              },
+              body: wavBlob,
+              signal: abortCtrl.signal,
+            })
+              .then(async (res) => {
+                if (abortCtrl.signal.aborted || dictationCancelledRef.current) return;
+                const result = await consumeSseTranscript(res, (partial) => {
+                  if (!abortCtrl.signal.aborted && !dictationCancelledRef.current) {
+                    pushTargetInterim(partial, false);
+                  }
+                });
+                if (!abortCtrl.signal.aborted && !dictationCancelledRef.current && result.text) {
+                  pushTargetInterim(result.text, false);
+                }
+              })
+              .catch(() => {})
+              .finally(() => {
+                interimInFlight = false;
+                if (dictationInterimAbortRef.current === abortCtrl) {
+                  dictationInterimAbortRef.current = null;
+                }
+              });
+          };
+
+          const commitCurrentUtterance = (forceFlush = false) => {
+            if (dictationInterimAbortRef.current) {
+              try {
+                dictationInterimAbortRef.current.abort();
+              } catch {}
+              dictationInterimAbortRef.current = null;
+            }
+            interimInFlight = false;
+
+            const minSamples = forceFlush ? 1600 : 3200;
+            if (uttSamples < minSamples) {
+              uttChunks = [];
+              uttSamples = 0;
+              uttHasSpeech = false;
+              uttSpeechStartedAt = 0;
+              uttLastSpeechAt = 0;
+              lastInterimSentSamples = 0;
+              return;
+            }
+
+            const finalChunks = uttChunks;
+            const finalSamples = uttSamples;
+            uttChunks = [];
+            uttSamples = 0;
+            uttHasSpeech = false;
+            uttSpeechStartedAt = 0;
+            uttLastSpeechAt = 0;
+            lastInterimSentSamples = 0;
+
+            const wavBlob = encodeWav16kMono(finalChunks, finalSamples, 16000);
+            enqueueSegmentTranscription(wavBlob, "audio/wav", true);
+          };
+
+          dictationStopFlushRef.current = () => {
+            if (!uttHasSpeech && preSpeechRing.length > 0 && uttSamples === 0) {
+              // Bila user klik Stop sangat cepat tepat setelah mengucapkan kata pendek, pakai preSpeechRing
+              uttChunks = preSpeechRing.slice();
+              uttSamples = uttChunks.reduce((acc, c) => acc + c.length, 0);
+              preSpeechRing = [];
+            }
+            commitCurrentUtterance(true);
+          };
+
+          scriptNode.onaudioprocess = (ev: AudioProcessingEvent) => {
+            if (!dictationActiveRef.current || dictationCancelledRef.current) return;
+            pcmFramesSeen += 1;
+
+            const inputData = ev.inputBuffer.getChannelData(0);
+            let sumSq = 0;
+            for (let i = 0; i < inputData.length; i++) {
+              const s = inputData[i];
+              sumSq += s * s;
+            }
+            const rms = Math.sqrt(sumSq / inputData.length);
+            const pcm16 = downsampleToInt16(inputData, nativeRate, 16000);
+            if (!pcm16.length) return;
+
+            const now = Date.now();
+            const threshold = Math.max(0.0055, noiseFloor * 1.85);
+            const isVoice = rms > threshold;
+
+            if (isVoice !== voiceActiveUi) {
+              voiceActiveUi = isVoice;
+              setMicVoiceActive(isVoice);
+            }
+
+            if (isVoice) {
+              sessionLastVoiceAt = now;
+              if (!uttHasSpeech) {
+                uttHasSpeech = true;
+                uttSpeechStartedAt = now;
+                if (preSpeechRing.length > 0) {
+                  for (const ringChunk of preSpeechRing) {
+                    uttChunks.push(ringChunk);
+                    uttSamples += ringChunk.length;
+                  }
+                  preSpeechRing = [];
+                }
+              }
+              uttLastSpeechAt = now;
+              uttChunks.push(pcm16);
+              uttSamples += pcm16.length;
+            } else {
+              noiseFloor = Math.min(0.015, Math.max(0.0018, noiseFloor * 0.94 + rms * 0.06));
+              if (uttHasSpeech) {
+                uttChunks.push(pcm16);
+                uttSamples += pcm16.length;
+              } else {
+                preSpeechRing.push(pcm16);
+                if (preSpeechRing.length > 2) {
+                  preSpeechRing.shift();
+                }
+              }
+            }
+
+            if (uttHasSpeech) {
+              const speechDuration = now - uttSpeechStartedAt;
+              const silenceAfterSpeech = now - uttLastSpeechAt;
+              const newSamplesSinceInterim = uttSamples - lastInterimSentSamples;
+
+              // Preview kata bertahap selama bicara aktif (~500ms pertama lalu tiap ~850ms)
+              if (
+                !interimInFlight &&
+                silenceAfterSpeech < 450 &&
+                newSamplesSinceInterim >= 4800 &&
+                ((lastInterimAt === 0 && speechDuration >= 450) || now - lastInterimAt >= 850)
+              ) {
+                triggerInterimPreview();
+              }
+
+              // Finalisasi kalimat rapi saat hening >= 700ms atau cap 7.5 detik
+              if (silenceAfterSpeech >= 700 || speechDuration >= 7500) {
+                commitCurrentUtterance(false);
+                return;
+              }
+            }
+
+            if (now - sessionLastVoiceAt >= 25000) {
               stopDictation(false);
             }
-            return;
-          }
-        }
+          };
 
-        // Bila Analyser tidak tersedia, flush per segmen ~8 detik hingga user klik Stop
-        if (now - sessionLastSpeechAt >= 60000) {
-          stopDictation(false);
+          // Watchdog: jika perangkat tidak memicu onaudioprocess dalam 650ms, otomatis pindah ke MediaRecorder
+          setTimeout(() => {
+            if (
+              dictationActiveRef.current &&
+              dictationMediaStreamRef.current === stream &&
+              pcmFramesSeen === 0
+            ) {
+              if (dictationScriptNodeRef.current) {
+                try {
+                  dictationScriptNodeRef.current.onaudioprocess = null;
+                  dictationScriptNodeRef.current.disconnect();
+                } catch {}
+                dictationScriptNodeRef.current = null;
+              }
+              if (dictationZeroGainRef.current) {
+                try {
+                  dictationZeroGainRef.current.disconnect();
+                } catch {}
+                dictationZeroGainRef.current = null;
+              }
+              startLegacyMediaRecorder();
+            }
+          }, 650);
           return;
+        } catch {
+          scriptNode = null;
         }
-        if (segElapsed >= 8000) {
-          segRotating = true;
-          try {
-            rec.stop();
-          } catch {
-            segRotating = false;
-          }
-        }
-      }, 80);
+      }
+
+      if (!scriptNode) {
+        startLegacyMediaRecorder();
+      }
     } catch (err: any) {
       if (audioCtx) {
         try {
@@ -4114,7 +4459,13 @@ export default function Home() {
     } finally {
       dictationStartingRef.current = false;
     }
-  }, [enqueueSegmentTranscription, releaseFallbackMedia, stopDictation]);
+  }, [
+    enqueueSegmentTranscription,
+    input,
+    pushTargetInterim,
+    releaseFallbackMedia,
+    stopDictation,
+  ]);
 
   const createFreshRecognizer = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -4893,7 +5244,9 @@ export default function Home() {
                 {isDictating && (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full bg-red-500/45 animate-mic-halo"
+                    className={`pointer-events-none absolute inset-0 rounded-full animate-mic-halo transition-transform duration-150 ${
+                      micVoiceActive ? "bg-red-500/70 scale-110" : "bg-red-500/40 scale-100"
+                    }`}
                   />
                 )}
                 <button
