@@ -2702,14 +2702,19 @@ export default function Home() {
       .catch(() => {});
   }, []);
 
-  // Smart autoscroll: only scrolls down when there are active chat messages and user hasn't scrolled up
+  // Smart autoscroll: only scrolls vertically inside scrollContainerRef so horizontal drawer position never shifts
   useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
     if (messages.length > 0) {
       if (!isUserScrolledUp) {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       }
-    } else if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = 0;
+    } else {
+      el.scrollTop = 0;
+    }
+    if (el.scrollLeft !== 0) {
+      el.scrollLeft = 0;
     }
   }, [messages, statusMessage, isUserScrolledUp]);
 
@@ -2807,6 +2812,13 @@ export default function Home() {
 
   const closeSidebarOnMobile = () => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
+      if (snapResetTimerRef.current) {
+        clearTimeout(snapResetTimerRef.current);
+        snapResetTimerRef.current = null;
+      }
+      isSnapAnimatingRef.current = false;
+      sidebarOpenRef.current = false;
+      clearDragStyles();
       setSidebarOpen(false);
     }
   };
@@ -3451,6 +3463,7 @@ export default function Home() {
     setIsUserScrolledUp(false);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
+      scrollContainerRef.current.scrollLeft = 0;
     }
     const newId = generateUUID();
     setActiveSessionId(newId);
@@ -3490,6 +3503,7 @@ export default function Home() {
     }
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
+      scrollContainerRef.current.scrollLeft = 0;
     }
     setTemporaryMessages([]);
     setIsTemporaryChat((prev) => !prev);
@@ -3526,6 +3540,7 @@ export default function Home() {
     setIsUserScrolledUp(false);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
+      scrollContainerRef.current.scrollLeft = 0;
     }
     setActiveSessionId(sessionId);
     try {
@@ -3686,6 +3701,7 @@ export default function Home() {
     setIsUserScrolledUp(false);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
+      scrollContainerRef.current.scrollLeft = 0;
     }
     setSessions([]);
     const newId = generateUUID();
@@ -6129,7 +6145,7 @@ export default function Home() {
             isDark={isDark}
             paused={isHalamanActive && halamanSubTab === "game" && (subscription?.plan || "free") !== "free"}
           />
-          <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent ${
+          <div className={`relative z-10 flex h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-x-clip overflow-y-hidden bg-transparent ${
             isDark ? "text-zinc-100" : "text-zinc-900"
           } font-sans antialiased p-0`}>
       {/* ─── SIDEBAR (Push-Drawer 1:1 ala Kimi/ChatGPT: menggeser halaman chat ke kanan tanpa mengubah desain) ─── */}
@@ -6747,7 +6763,7 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] ${
+        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:[will-change:translate] max-md:[backface-visibility:hidden] max-md:[contain:layout_style] ${
           sidebarOpen ? "max-md:translate-x-[min(78vw,300px)]" : "max-md:translate-x-0"
         }`}
       >
@@ -7172,7 +7188,7 @@ export default function Home() {
                 }
               : undefined
           }
-          className={`flex-1 w-full overflow-y-auto min-h-0 px-3.5 sm:px-6 flex flex-col pt-2 sm:pt-3 ${
+          className={`flex-1 w-full overflow-y-auto overflow-x-hidden min-h-0 px-3.5 sm:px-6 flex flex-col pt-2 sm:pt-3 ${
             messages.length === 0
               ? "pb-32 sm:pb-36"
               : "pb-36 sm:pb-40"
@@ -7748,7 +7764,12 @@ export default function Home() {
                 type="button"
                 onClick={() => {
                   setIsUserScrolledUp(false);
-                  bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+                  const el = scrollContainerRef.current;
+                  if (el) {
+                    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+                  } else {
+                    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+                  }
                 }}
                 className={`group flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold shadow-xl backdrop-blur-md border transition-all hover:scale-105 active:scale-95 cursor-pointer ${
                   isDark
