@@ -2385,23 +2385,35 @@ export default function Home() {
       window.dispatchEvent(new CustomEvent("onemind-drawer-motion", { detail: false }));
     }
     if (sidebarRef.current) {
+      sidebarRef.current.style.animation = "";
       sidebarRef.current.style.transition = "";
       sidebarRef.current.style.translate = "";
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
       sidebarRef.current.style.visibility = "";
+      sidebarRef.current.style.removeProperty("--drawer-from-x");
+      sidebarRef.current.style.removeProperty("--drawer-to-x");
+      sidebarRef.current.style.removeProperty("--drawer-dur");
     }
     if (mainRef.current) {
+      mainRef.current.style.animation = "";
       mainRef.current.style.transition = "";
       mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
+      mainRef.current.style.removeProperty("--drawer-from-x");
+      mainRef.current.style.removeProperty("--drawer-to-x");
+      mainRef.current.style.removeProperty("--drawer-dur");
     }
     if (backdropRef.current) {
+      backdropRef.current.style.animation = "";
       backdropRef.current.style.transition = "";
       backdropRef.current.style.opacity = "";
       backdropRef.current.style.pointerEvents = "";
       backdropRef.current.style.visibility = "";
+      backdropRef.current.style.removeProperty("--backdrop-from");
+      backdropRef.current.style.removeProperty("--backdrop-to");
+      backdropRef.current.style.removeProperty("--drawer-dur");
     }
   }, []);
 
@@ -2412,7 +2424,7 @@ export default function Home() {
     }
   }, [sidebarOpen, clearDragStyles]);
 
-  // Interactive 1:1 GPU push-drawer controller (translate3d + rAF vsync + zero mid-snap re-render untuk 60 FPS mulus)
+  // Interactive fluid push-drawer controller (damped Kimi-feel drag + GPU keyframe ease-in-out)
   useEffect(() => {
     if (!user) return;
 
@@ -2428,7 +2440,9 @@ export default function Home() {
     let isTracking = false;
     let isDragging = false;
     let dragRafId = 0;
-    let pendingDragPos = 0;
+    let targetDragPos = 0;
+    let smoothedDragPos = 0;
+    let lastRafTime = 0;
 
     const getDrawerWidth = () => {
       if (typeof window === "undefined") return 300;
@@ -2457,15 +2471,18 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
+        sidebar.style.animation = "none";
         sidebar.style.transition = "none";
         sidebar.style.opacity = "1";
         sidebar.style.visibility = "visible";
         sidebar.style.pointerEvents = "auto";
       }
       if (main) {
+        main.style.animation = "none";
         main.style.transition = "none";
       }
       if (backdrop) {
+        backdrop.style.animation = "none";
         backdrop.style.transition = "none";
         backdrop.style.visibility = "visible";
         backdrop.style.pointerEvents = "auto";
@@ -2490,13 +2507,31 @@ export default function Home() {
       }
     };
 
-    const scheduleDragPositions = (currentPos: number) => {
-      pendingDragPos = currentPos;
-      if (dragRafId !== 0) return;
-      dragRafId = window.requestAnimationFrame(() => {
+    const stepDragFrame = (now: number) => {
+      const dtSec = lastRafTime > 0 ? Math.min(0.05, Math.max(0.001, (now - lastRafTime) / 1000)) : 0.016;
+      lastRafTime = now;
+
+      const diff = targetDragPos - smoothedDragPos;
+      if (Math.abs(diff) <= 0.35) {
+        smoothedDragPos = targetDragPos;
+        applyDragPositions(smoothedDragPos, activeDrawerWidth);
         dragRafId = 0;
-        applyDragPositions(pendingDragPos, activeDrawerWidth);
-      });
+        lastRafTime = 0;
+        return;
+      }
+
+      // Exponential smoothing ~22 rad/s: terasa agak lambat lembut seperti Kimi tanpa patah-patah
+      const alpha = 1 - Math.exp(-22 * dtSec);
+      smoothedDragPos += diff * alpha;
+      applyDragPositions(smoothedDragPos, activeDrawerWidth);
+      dragRafId = window.requestAnimationFrame(stepDragFrame);
+    };
+
+    const scheduleDragPositions = (currentPos: number) => {
+      targetDragPos = Math.max(0, Math.min(currentPos, activeDrawerWidth));
+      if (dragRafId !== 0) return;
+      lastRafTime = performance.now();
+      dragRafId = window.requestAnimationFrame(stepDragFrame);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -2598,6 +2633,8 @@ export default function Home() {
           isSnapAnimatingRef.current = false;
           dragStartClientX = touch.clientX;
           dragStartOffset = Math.max(0, Math.min(liveOffset, activeDrawerWidth));
+          smoothedDragPos = dragStartOffset;
+          targetDragPos = dragStartOffset;
           beginDragStyles();
           applyDragPositions(dragStartOffset, activeDrawerWidth);
         } else if (!isCurrentlyOpen && deltaX > 6) {
@@ -2605,6 +2642,8 @@ export default function Home() {
           isSnapAnimatingRef.current = false;
           dragStartClientX = touch.clientX;
           dragStartOffset = 0;
+          smoothedDragPos = 0;
+          targetDragPos = 0;
           beginDragStyles();
           applyDragPositions(0, activeDrawerWidth);
         } else if (isCurrentlyOpen && deltaX < -6) {
@@ -2612,6 +2651,8 @@ export default function Home() {
           isSnapAnimatingRef.current = false;
           dragStartClientX = touch.clientX;
           dragStartOffset = activeDrawerWidth;
+          smoothedDragPos = activeDrawerWidth;
+          targetDragPos = activeDrawerWidth;
           beginDragStyles();
           applyDragPositions(activeDrawerWidth, activeDrawerWidth);
         } else if (!isCurrentlyOpen && deltaX < -15) {
@@ -2652,6 +2693,7 @@ export default function Home() {
         cancelAnimationFrame(dragRafId);
         dragRafId = 0;
       }
+      lastRafTime = 0;
       justDraggedRef.current = true;
       setTimeout(() => {
         justDraggedRef.current = false;
@@ -2669,11 +2711,12 @@ export default function Home() {
       const touch = e.changedTouches[0];
       const now = performance.now();
       const drawerWidth = activeDrawerWidth || getDrawerWidth();
-      const currentPos = Math.max(
+      const rawCurrentPos = Math.max(
         0,
         Math.min(dragStartOffset + (touch.clientX - dragStartClientX), drawerWidth)
       );
-      const progress = drawerWidth > 0 ? currentPos / drawerWidth : 0;
+      const fromPos = Math.max(0, Math.min(smoothedDragPos, drawerWidth));
+      const progress = drawerWidth > 0 ? rawCurrentPos / drawerWidth : 0;
 
       const dt = Math.max(12, now - prevSampleTime);
       const instantVelocityX = (touch.clientX - prevSampleX) / dt; // px/ms
@@ -2682,33 +2725,44 @@ export default function Home() {
       if (Math.abs(instantVelocityX) > 0.28) {
         shouldOpen = instantVelocityX > 0;
       } else {
-        shouldOpen = progress >= 0.45;
+        shouldOpen = progress >= 0.42;
       }
 
       const sidebar = sidebarRef.current;
       const main = mainRef.current;
       const backdrop = backdropRef.current;
-      const animDuration = 240; // ms
-      const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+      const toPos = shouldOpen ? drawerWidth : 0;
+      const fromProgress = drawerWidth > 0 ? fromPos / drawerWidth : 0;
+      const animDuration = Math.abs(instantVelocityX) > 0.35 ? 360 : 420; // ms lambat-enak ala Kimi
+      const easing = "cubic-bezier(0.42, 0, 0.16, 1)"; // true ease-in & ease-out
 
       isSnapAnimatingRef.current = true;
 
       if (sidebar) {
-        sidebar.style.transition = `transform ${animDuration}ms ${easing}`;
-        sidebar.style.transform = shouldOpen ? "translate3d(0px, 0, 0)" : "translate3d(-100%, 0, 0)";
+        sidebar.style.transition = "none";
+        sidebar.style.setProperty("--drawer-from-x", `${fromPos - drawerWidth}px`);
+        sidebar.style.setProperty("--drawer-to-x", `${toPos - drawerWidth}px`);
+        sidebar.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        sidebar.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
       }
 
       if (main) {
-        main.style.transition = `transform ${animDuration}ms ${easing}`;
-        main.style.transform = shouldOpen ? `translate3d(${drawerWidth}px, 0, 0)` : "translate3d(0px, 0, 0)";
+        main.style.transition = "none";
+        main.style.setProperty("--drawer-from-x", `${fromPos}px`);
+        main.style.setProperty("--drawer-to-x", `${toPos}px`);
+        main.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        main.style.animation = `drawerSlideTransform var(--drawer-dur) ${easing} forwards`;
       }
 
       if (backdrop) {
-        backdrop.style.transition = `opacity ${animDuration}ms ease`;
-        backdrop.style.opacity = shouldOpen ? "1" : "0";
+        backdrop.style.transition = "none";
+        backdrop.style.setProperty("--backdrop-from", String(fromProgress));
+        backdrop.style.setProperty("--backdrop-to", shouldOpen ? "1" : "0");
+        backdrop.style.setProperty("--drawer-dur", `${animDuration}ms`);
+        backdrop.style.animation = `drawerBackdropFade var(--drawer-dur) ${easing} forwards`;
         backdrop.style.pointerEvents = shouldOpen ? "auto" : "none";
         backdrop.style.visibility = "visible";
       }
@@ -2721,9 +2775,11 @@ export default function Home() {
         isSnapAnimatingRef.current = false;
         setSidebarOpen(shouldOpen);
         window.requestAnimationFrame(() => {
-          clearDragStyles();
+          window.requestAnimationFrame(() => {
+            clearDragStyles();
+          });
         });
-      }, animDuration + 16);
+      }, animDuration + 20);
     };
 
     document.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -6218,7 +6274,7 @@ export default function Home() {
           isDark
             ? "border-neutral-800/90 bg-[#141414] md:bg-[#141414]/95 text-zinc-200"
             : "border-zinc-200/90 bg-white text-zinc-900"
-        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static ${
+        } md:shadow-none overflow-hidden max-md:transition-transform md:transition-[width,opacity] duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] md:static ${
           sidebarOpen
             ? "max-md:[transform:translate3d(0,0,0)] opacity-100 pointer-events-auto md:w-72 lg:w-80 md:[transform:none]"
             : "max-md:[transform:translate3d(-100%,0,0)] max-md:opacity-100 pointer-events-none md:[transform:none] md:w-0 md:mr-0 md:opacity-0 md:pointer-events-none"
@@ -6825,13 +6881,14 @@ export default function Home() {
       <main
         ref={mainRef}
         data-sidebar-open={sidebarOpen ? "true" : "false"}
-        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-[240ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] ${
+        className={`relative max-md:z-30 flex flex-1 flex-col h-full w-full min-w-0 overflow-x-clip overflow-y-hidden bg-transparent border-0 shadow-none max-md:transition-transform max-md:duration-[400ms] max-md:ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-transform max-md:[backface-visibility:hidden] max-md:[contain:layout_paint_style] ${
           sidebarOpen ? "max-md:[transform:translate3d(min(78vw,300px),0,0)]" : "max-md:[transform:translate3d(0,0,0)]"
         }`}
       >
         {/* Overlay ketuk-tutup di atas halaman utama (ikut bergeser bersama main, menyisakan halaman chat terlihat jelas) */}
         <div
           ref={backdropRef}
+          data-drawer-backdrop="true"
           onClick={(e) => {
             if (justDraggedRef.current) return;
             e.preventDefault();
@@ -6845,7 +6902,7 @@ export default function Home() {
             clearDragStyles();
             setSidebarOpen(false);
           }}
-          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-[240ms] max-md:will-change-[opacity] ${
+          className={`absolute inset-0 z-40 bg-black/25 md:hidden cursor-pointer transition-opacity duration-[400ms] ease-[cubic-bezier(0.42,0,0.16,1)] max-md:will-change-[opacity] ${
             sidebarOpen ? "visible opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
           }`}
           aria-hidden="true"

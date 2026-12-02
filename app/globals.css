@@ -664,8 +664,26 @@ video::-webkit-media-controls-panel {
   }
 }
 
-/* ─── Lock GPU 60 FPS during mobile push-drawer drag & snap ─── */
-html[data-drawer-dragging="true"] main *,
+/* ─── Kimi-style GPU ease-in-out drawer keyframes & 60 FPS lock ─── */
+@keyframes drawerSlideTransform {
+  0% {
+    transform: translate3d(var(--drawer-from-x, 0px), 0, 0);
+  }
+  100% {
+    transform: translate3d(var(--drawer-to-x, 0px), 0, 0);
+  }
+}
+
+@keyframes drawerBackdropFade {
+  0% {
+    opacity: var(--backdrop-from, 0);
+  }
+  100% {
+    opacity: var(--backdrop-to, 1);
+  }
+}
+
+html[data-drawer-dragging="true"] main *:not([data-drawer-backdrop="true"]),
 html[data-drawer-dragging="true"] aside * {
   animation-play-state: paused !important;
   backdrop-filter: none !important;
