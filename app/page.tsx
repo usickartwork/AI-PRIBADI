@@ -9,8 +9,11 @@ import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
 import {
   consumeSseTranscript,
+  decodeWsTextPayload,
   downsampleToInt16,
   encodeWav16kMono,
+  int16ToBase64,
+  sanitizeTranscriptText,
 } from "@/lib/voice-pcm";
 import { Loader2, MessageCircleDashed, Mic, Square } from "lucide-react";
 import {
@@ -815,6 +818,8 @@ export default function Home() {
   const dictationScriptNodeRef = useRef<ScriptProcessorNode | null>(null);
   const dictationZeroGainRef = useRef<GainNode | null>(null);
   const dictationVadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const dictationLiveWsRef = useRef<WebSocket | null>(null);
+  const dictationLiveFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dictationNextSeqRef = useRef<number>(0);
   const dictationCommitSeqRef = useRef<number>(0);
   const dictationResultsMapRef = useRef<Map<number, string>>(new Map());
@@ -3780,6 +3785,26 @@ export default function Home() {
     [stopWordRevealTimer, syncLiveInput]
   );
 
+  const closeLiveWsImmediate = useCallback(() => {
+    if (dictationLiveFinishTimerRef.current) {
+      clearTimeout(dictationLiveFinishTimerRef.current);
+      dictationLiveFinishTimerRef.current = null;
+    }
+    const ws = dictationLiveWsRef.current;
+    dictationLiveWsRef.current = null;
+    if (ws) {
+      try {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close(1000);
+        }
+      } catch {}
+    }
+  }, []);
+
   const releaseFallbackMedia = useCallback(() => {
     setMicVoiceActive(false);
     dictationStopFlushRef.current = null;
@@ -3923,12 +3948,14 @@ export default function Home() {
 
       if (cancel) {
         stopWordRevealTimer();
+        closeLiveWsImmediate();
         dictationResultsMapRef.current.clear();
         dictationCommitSeqRef.current = dictationNextSeqRef.current;
         dictationDisplayedInterimRef.current = "";
         dictationTargetInterimRef.current = "";
+        setIsTranscribing(false);
       } else {
-        // Segera flush sisa audio PCM yang sedang direkam sebelum menutup mikrofon
+        // Segera flush sisa audio PCM / akhiri turn WebSocket sebelum menutup mikrofon
         if (dictationStopFlushRef.current) {
           try {
             dictationStopFlushRef.current();
@@ -3989,7 +4016,7 @@ export default function Home() {
       }
       releaseFallbackMedia();
     },
-    [pushTargetInterim, releaseFallbackMedia, stopWordRevealTimer]
+    [closeLiveWsImmediate, pushTargetInterim, releaseFallbackMedia, stopWordRevealTimer]
   );
 
   useEffect(() => {
@@ -4020,6 +4047,11 @@ export default function Home() {
     setError(null);
     setIsDictating(true);
 
+    // Minta token sesi Live WebSocket secara paralel bersamaan dengan getUserMedia()
+    const liveTokenPromise = fetch("/api/voice/live-token", { method: "POST" })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
     // Sinkron di dalam klik agar iOS Safari mengizinkan AudioContext langsung
     let audioCtx: AudioContext | null = null;
     try {
@@ -4036,6 +4068,7 @@ export default function Home() {
 
     try {
       releaseFallbackMedia();
+      closeLiveWsImmediate();
 
       let stream: MediaStream;
       try {
@@ -4191,7 +4224,7 @@ export default function Home() {
         }, 120);
       };
 
-      // Jalur utama: Continuous 16kHz Mono PCM + Rolling Live SSE Streaming
+      // Jalur utama: Continuous 16kHz Mono PCM -> Gemini 3.5 Transcribe Live WebSocket (dengan fallback HTTP SSE)
       let pcmFramesSeen = 0;
       let scriptNode: ScriptProcessorNode | null = null;
 
@@ -4202,7 +4235,7 @@ export default function Home() {
           }
 
           const source = audioCtx.createMediaStreamSource(stream);
-          scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
+          scriptNode = audioCtx.createScriptProcessor(2048, 1, 1);
           const zeroGain = audioCtx.createGain();
           zeroGain.gain.value = 0;
 
@@ -4228,8 +4261,179 @@ export default function Home() {
           let lastInterimSentSamples = 0;
           let lastInterimAt = 0;
 
+          // State WebSocket Live STT (aktif utama bila token & WS terhubung)
+          let liveSetupDone = false;
+          let liveFailed = false;
+          let liveStopRequested = false;
+          let livePendingFrames: Int16Array[] = [];
+          let wsBatchChunks: Int16Array[] = [];
+          let wsBatchSamples = 0;
+
+          const sendPcmOverWs = (ws: WebSocket, pcmChunk: Int16Array) => {
+            if (ws.readyState !== WebSocket.OPEN) return;
+            ws.send(
+              JSON.stringify({
+                realtimeInput: {
+                  audio: {
+                    mimeType: "audio/pcm;rate=16000",
+                    data: int16ToBase64(pcmChunk),
+                  },
+                },
+              })
+            );
+          };
+
+          const mergeInt16Chunks = (chunks: Int16Array[], totalLen: number): Int16Array => {
+            if (chunks.length === 1) return chunks[0];
+            const merged = new Int16Array(totalLen);
+            let off = 0;
+            for (const c of chunks) {
+              merged.set(c, off);
+              off += c.length;
+            }
+            return merged;
+          };
+
+          const finalizeWsTurnUI = (finalText?: string) => {
+            const cleanFinal = sanitizeTranscriptText(finalText || "");
+            if (cleanFinal) {
+              stopWordRevealTimer();
+              dictationDisplayedInterimRef.current = "";
+              dictationTargetInterimRef.current = "";
+              dictationCommittedRef.current = dictationCommittedRef.current
+                ? `${dictationCommittedRef.current} ${cleanFinal}`
+                : cleanFinal;
+              syncLiveInput();
+            } else if (dictationTargetInterimRef.current) {
+              stopWordRevealTimer();
+              const leftover = sanitizeTranscriptText(dictationTargetInterimRef.current);
+              dictationDisplayedInterimRef.current = "";
+              dictationTargetInterimRef.current = "";
+              if (leftover) {
+                dictationCommittedRef.current = dictationCommittedRef.current
+                  ? `${dictationCommittedRef.current} ${leftover}`
+                  : leftover;
+              }
+              syncLiveInput();
+            }
+          };
+
+          // Buka koneksi Gemini 3.5 Transcribe Live WebSocket langsung dari token sementara aman
+          void liveTokenPromise.then((tokData) => {
+            if (
+              !dictationActiveRef.current ||
+              dictationCancelledRef.current ||
+              dictationMediaStreamRef.current !== stream
+            ) {
+              return;
+            }
+            if (!tokData?.token || !tokData?.wsUrl || typeof WebSocket === "undefined") {
+              liveFailed = true;
+              return;
+            }
+
+            try {
+              const ws = new WebSocket(
+                `${tokData.wsUrl}?access_token=${encodeURIComponent(tokData.token)}`
+              );
+              ws.binaryType = "arraybuffer";
+              dictationLiveWsRef.current = ws;
+
+              ws.onopen = () => {
+                if (dictationLiveWsRef.current !== ws || dictationCancelledRef.current) {
+                  ws.close(1000);
+                  return;
+                }
+                ws.send(
+                  JSON.stringify({
+                    setup: {
+                      model: tokData.model || "models/gemini-3.5-transcribe-live",
+                      generationConfig: { responseModalities: ["TEXT"] },
+                      inputAudioTranscription: {},
+                    },
+                  })
+                );
+              };
+
+              ws.onmessage = async (ev: MessageEvent) => {
+                if (dictationCancelledRef.current) return;
+                const rawMsg = await decodeWsTextPayload(ev.data).catch(() => "");
+                if (!rawMsg) return;
+                try {
+                  const msg = JSON.parse(rawMsg);
+                  if (msg.setupComplete !== undefined) {
+                    liveSetupDone = true;
+                    // Drain frame yang sempat direkam selama setup berlangsung agar kata awal tidak hilang
+                    if (livePendingFrames.length > 0) {
+                      for (const frame of livePendingFrames) {
+                        sendPcmOverWs(ws, frame);
+                      }
+                      livePendingFrames = [];
+                    }
+                    uttChunks = [];
+                    uttSamples = 0;
+                    return;
+                  }
+
+                  const vaType = msg?.voiceActivity?.type;
+                  if (vaType === "ACTIVITY_START") {
+                    setMicVoiceActive(true);
+                  } else if (vaType === "ACTIVITY_END") {
+                    setMicVoiceActive(false);
+                  }
+
+                  const sc = msg?.serverContent;
+                  if (!sc) return;
+
+                  if (typeof sc?.interimInputTranscription?.text === "string") {
+                    const cleanInterim = sanitizeTranscriptText(
+                      sc.interimInputTranscription.text
+                    );
+                    if (cleanInterim) {
+                      pushTargetInterim(cleanInterim, true);
+                    }
+                  }
+
+                  if (typeof sc?.inputTranscription?.text === "string") {
+                    finalizeWsTurnUI(sc.inputTranscription.text);
+                    if (liveStopRequested) {
+                      setIsTranscribing(false);
+                      closeLiveWsImmediate();
+                    }
+                  } else if (sc?.generationComplete && liveStopRequested) {
+                    finalizeWsTurnUI();
+                    setIsTranscribing(false);
+                    closeLiveWsImmediate();
+                  }
+                } catch {}
+              };
+
+              ws.onerror = () => {
+                if (!liveSetupDone) {
+                  liveFailed = true;
+                }
+              };
+
+              ws.onclose = () => {
+                if (dictationLiveWsRef.current === ws) {
+                  dictationLiveWsRef.current = null;
+                }
+                if (!liveSetupDone && dictationActiveRef.current && !liveStopRequested) {
+                  liveFailed = true;
+                }
+                if (liveStopRequested) {
+                  finalizeWsTurnUI();
+                  setIsTranscribing(false);
+                }
+              };
+            } catch {
+              liveFailed = true;
+            }
+          });
+
           const triggerInterimPreview = () => {
             if (
+              liveSetupDone ||
               !dictationActiveRef.current ||
               dictationCancelledRef.current ||
               interimInFlight ||
@@ -4267,11 +4471,11 @@ export default function Home() {
                 if (abortCtrl.signal.aborted || dictationCancelledRef.current) return;
                 const result = await consumeSseTranscript(res, (partial) => {
                   if (!abortCtrl.signal.aborted && !dictationCancelledRef.current) {
-                    pushTargetInterim(partial, false);
+                    pushTargetInterim(partial, true);
                   }
                 });
                 if (!abortCtrl.signal.aborted && !dictationCancelledRef.current && result.text) {
-                  pushTargetInterim(result.text, false);
+                  pushTargetInterim(result.text, true);
                 }
               })
               .catch(() => {})
@@ -4284,6 +4488,7 @@ export default function Home() {
           };
 
           const commitCurrentUtterance = (forceFlush = false) => {
+            if (liveSetupDone) return;
             if (dictationInterimAbortRef.current) {
               try {
                 dictationInterimAbortRef.current.abort();
@@ -4317,8 +4522,35 @@ export default function Home() {
           };
 
           dictationStopFlushRef.current = () => {
+            liveStopRequested = true;
+            const ws = dictationLiveWsRef.current;
+            if (liveSetupDone && ws && ws.readyState === WebSocket.OPEN) {
+              if (wsBatchSamples > 0) {
+                sendPcmOverWs(ws, mergeInt16Chunks(wsBatchChunks, wsBatchSamples));
+                wsBatchChunks = [];
+                wsBatchSamples = 0;
+              }
+              try {
+                ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+              } catch {}
+
+              if (dictationTargetInterimRef.current) {
+                setIsTranscribing(true);
+                dictationLiveFinishTimerRef.current = setTimeout(() => {
+                  finalizeWsTurnUI();
+                  setIsTranscribing(false);
+                  closeLiveWsImmediate();
+                }, 850);
+              } else {
+                dictationLiveFinishTimerRef.current = setTimeout(() => {
+                  closeLiveWsImmediate();
+                }, 250);
+              }
+              return;
+            }
+
+            closeLiveWsImmediate();
             if (!uttHasSpeech && preSpeechRing.length > 0 && uttSamples === 0) {
-              // Bila user klik Stop sangat cepat tepat setelah mengucapkan kata pendek, pakai preSpeechRing
               uttChunks = preSpeechRing.slice();
               uttSamples = uttChunks.reduce((acc, c) => acc + c.length, 0);
               preSpeechRing = [];
@@ -4348,59 +4580,81 @@ export default function Home() {
               voiceActiveUi = isVoice;
               setMicVoiceActive(isVoice);
             }
-
             if (isVoice) {
               sessionLastVoiceAt = now;
-              if (!uttHasSpeech) {
-                uttHasSpeech = true;
-                uttSpeechStartedAt = now;
-                if (preSpeechRing.length > 0) {
-                  for (const ringChunk of preSpeechRing) {
-                    uttChunks.push(ringChunk);
-                    uttSamples += ringChunk.length;
-                  }
-                  preSpeechRing = [];
-                }
-              }
-              uttLastSpeechAt = now;
-              uttChunks.push(pcm16);
-              uttSamples += pcm16.length;
             } else {
               noiseFloor = Math.min(0.015, Math.max(0.0018, noiseFloor * 0.94 + rms * 0.06));
-              if (uttHasSpeech) {
+            }
+
+            // 1. Jalur Live WebSocket (~85ms paket PCM)
+            const ws = dictationLiveWsRef.current;
+            if (!liveFailed) {
+              wsBatchChunks.push(pcm16);
+              wsBatchSamples += pcm16.length;
+              if (wsBatchSamples >= 1280) {
+                const packet = mergeInt16Chunks(wsBatchChunks, wsBatchSamples);
+                wsBatchChunks = [];
+                wsBatchSamples = 0;
+                if (liveSetupDone && ws && ws.readyState === WebSocket.OPEN) {
+                  sendPcmOverWs(ws, packet);
+                } else {
+                  livePendingFrames.push(packet);
+                  if (livePendingFrames.length > 60) {
+                    livePendingFrames.shift();
+                  }
+                }
+              }
+            }
+
+            // 2. Jalur Fallback HTTP SSE (hanya aktif apabila WS gagal/belum setup)
+            if (!liveSetupDone) {
+              if (isVoice) {
+                if (!uttHasSpeech) {
+                  uttHasSpeech = true;
+                  uttSpeechStartedAt = now;
+                  if (preSpeechRing.length > 0) {
+                    for (const ringChunk of preSpeechRing) {
+                      uttChunks.push(ringChunk);
+                      uttSamples += ringChunk.length;
+                    }
+                    preSpeechRing = [];
+                  }
+                }
+                uttLastSpeechAt = now;
+                uttChunks.push(pcm16);
+                uttSamples += pcm16.length;
+              } else if (uttHasSpeech) {
                 uttChunks.push(pcm16);
                 uttSamples += pcm16.length;
               } else {
                 preSpeechRing.push(pcm16);
-                if (preSpeechRing.length > 2) {
+                if (preSpeechRing.length > 3) {
                   preSpeechRing.shift();
+                }
+              }
+
+              if (liveFailed && uttHasSpeech) {
+                const speechDuration = now - uttSpeechStartedAt;
+                const silenceAfterSpeech = now - uttLastSpeechAt;
+                const newSamplesSinceInterim = uttSamples - lastInterimSentSamples;
+
+                if (
+                  !interimInFlight &&
+                  silenceAfterSpeech < 450 &&
+                  newSamplesSinceInterim >= 4800 &&
+                  ((lastInterimAt === 0 && speechDuration >= 450) || now - lastInterimAt >= 850)
+                ) {
+                  triggerInterimPreview();
+                }
+
+                if (silenceAfterSpeech >= 700 || speechDuration >= 7500) {
+                  commitCurrentUtterance(false);
+                  return;
                 }
               }
             }
 
-            if (uttHasSpeech) {
-              const speechDuration = now - uttSpeechStartedAt;
-              const silenceAfterSpeech = now - uttLastSpeechAt;
-              const newSamplesSinceInterim = uttSamples - lastInterimSentSamples;
-
-              // Preview kata bertahap selama bicara aktif (~500ms pertama lalu tiap ~850ms)
-              if (
-                !interimInFlight &&
-                silenceAfterSpeech < 450 &&
-                newSamplesSinceInterim >= 4800 &&
-                ((lastInterimAt === 0 && speechDuration >= 450) || now - lastInterimAt >= 850)
-              ) {
-                triggerInterimPreview();
-              }
-
-              // Finalisasi kalimat rapi saat hening >= 700ms atau cap 7.5 detik
-              if (silenceAfterSpeech >= 700 || speechDuration >= 7500) {
-                commitCurrentUtterance(false);
-                return;
-              }
-            }
-
-            if (now - sessionLastVoiceAt >= 25000) {
+            if (now - sessionLastVoiceAt >= 35000) {
               stopDictation(false);
             }
           };
@@ -4412,6 +4666,7 @@ export default function Home() {
               dictationMediaStreamRef.current === stream &&
               pcmFramesSeen === 0
             ) {
+              closeLiveWsImmediate();
               if (dictationScriptNodeRef.current) {
                 try {
                   dictationScriptNodeRef.current.onaudioprocess = null;
@@ -4435,9 +4690,11 @@ export default function Home() {
       }
 
       if (!scriptNode) {
+        closeLiveWsImmediate();
         startLegacyMediaRecorder();
       }
     } catch (err: any) {
+      closeLiveWsImmediate();
       if (audioCtx) {
         try {
           audioCtx.close().catch(() => {});
@@ -4460,11 +4717,14 @@ export default function Home() {
       dictationStartingRef.current = false;
     }
   }, [
+    closeLiveWsImmediate,
     enqueueSegmentTranscription,
     input,
     pushTargetInterim,
     releaseFallbackMedia,
     stopDictation,
+    stopWordRevealTimer,
+    syncLiveInput,
   ]);
 
   const createFreshRecognizer = useCallback(() => {

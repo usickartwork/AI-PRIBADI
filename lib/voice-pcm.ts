@@ -79,6 +79,48 @@ export function encodeWav16kMono(
   return new Blob([buffer], { type: "audio/wav" });
 }
 
+export function int16ToBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    parts.push(String.fromCharCode(...sub));
+  }
+  return btoa(parts.join(""));
+}
+
+export async function decodeWsTextPayload(data: unknown): Promise<string> {
+  if (typeof data === "string") return data;
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    return data.text();
+  }
+  if (data instanceof ArrayBuffer) {
+    return new TextDecoder().decode(data);
+  }
+  if (ArrayBuffer.isView(data)) {
+    return new TextDecoder().decode(data);
+  }
+  return "";
+}
+
+export function sanitizeTranscriptText(raw: string): string {
+  const cleaned = raw
+    .replace(/<(?:noise|silence|music|inaudible|unk)[^>]*>/gi, "")
+    .replace(/\[(?:silence|silent|hening|no[_\s-]?speech|inaudible|music|musik|noise|blank[_\s-]?audio)[^\]]*\]/gi, "")
+    .replace(/\((?:silence|silent|hening|no[_\s-]?speech|inaudible|music|musik|noise)[^)]*\)/gi, "")
+    .replace(/[\[(]\s*\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*[-–—]\s*\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?)?\s*[\])]/g, "")
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*[-–—]\s*\d{1,2}:\d{2}(?::\d{2})?\b/g, "")
+    .replace(/(?<!\b(?:jam|pukul|at|sekitar|kira-kira)\s+)00:\d{2}(?::\d{2})?\b[.,]*/gi, "")
+    .replace(/(?<!\b(?:jam|pukul|at|sekitar|kira-kira))(?:\s+|^)0?\d:\d{2}(?::\d{2})?(?:\.\d+)?[.,!?]*\s*$/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned || /^[\s.,!?;:\-_0\[\]()]+$/.test(cleaned)) return "";
+  if (/^0?\d:\d{2}(?::\d{2})?$/.test(cleaned)) return "";
+  return cleaned;
+}
+
 export interface StreamTranscriptResult {
   text: string;
   engine?: string;
