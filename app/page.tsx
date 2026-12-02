@@ -2363,6 +2363,7 @@ export default function Home() {
   const clearDragStyles = useCallback(() => {
     if (sidebarRef.current) {
       sidebarRef.current.style.transition = "";
+      sidebarRef.current.style.translate = "";
       sidebarRef.current.style.transform = "";
       sidebarRef.current.style.opacity = "";
       sidebarRef.current.style.pointerEvents = "";
@@ -2370,6 +2371,7 @@ export default function Home() {
     }
     if (mainRef.current) {
       mainRef.current.style.transition = "";
+      mainRef.current.style.translate = "";
       mainRef.current.style.transform = "";
     }
     if (backdropRef.current) {
@@ -2411,10 +2413,11 @@ export default function Home() {
 
     const getLiveMainOffsetX = (fallback: number) => {
       try {
-        if (mainRef.current && typeof DOMMatrix !== "undefined") {
-          const tf = getComputedStyle(mainRef.current).transform;
-          if (tf && tf !== "none") {
-            return new DOMMatrix(tf).m41;
+        if (mainRef.current) {
+          const val = getComputedStyle(mainRef.current).translate;
+          if (val && val !== "none") {
+            const parsed = parseFloat(val);
+            if (Number.isFinite(parsed)) return parsed;
           }
         }
       } catch {}
@@ -2450,10 +2453,10 @@ export default function Home() {
       const backdrop = backdropRef.current;
 
       if (sidebar) {
-        sidebar.style.transform = `translate3d(${clamped - drawerWidth}px, 0, 0)`;
+        sidebar.style.translate = `${clamped - drawerWidth}px 0`;
       }
       if (main) {
-        main.style.transform = `translate3d(${clamped}px, 0, 0)`;
+        main.style.translate = `${clamped}px 0`;
       }
       if (backdrop) {
         backdrop.style.opacity = String(progress);
@@ -2634,20 +2637,16 @@ export default function Home() {
       isSnapAnimatingRef.current = true;
 
       if (sidebar) {
-        sidebar.style.transition = `transform ${animDuration}ms ${easing}`;
-        sidebar.style.transform = shouldOpen
-          ? "translate3d(0px, 0, 0)"
-          : `translate3d(-${drawerWidth}px, 0, 0)`;
+        sidebar.style.transition = `translate ${animDuration}ms ${easing}`;
+        sidebar.style.translate = shouldOpen ? "0px 0" : "-100% 0";
         sidebar.style.opacity = "1";
         sidebar.style.pointerEvents = shouldOpen ? "auto" : "none";
         sidebar.style.visibility = "visible";
       }
 
       if (main) {
-        main.style.transition = `transform ${animDuration}ms ${easing}`;
-        main.style.transform = shouldOpen
-          ? `translate3d(${drawerWidth}px, 0, 0)`
-          : "translate3d(0px, 0, 0)";
+        main.style.transition = `translate ${animDuration}ms ${easing}`;
+        main.style.translate = shouldOpen ? `${drawerWidth}px 0` : "0px 0";
       }
 
       if (backdrop) {
