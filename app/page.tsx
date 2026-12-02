@@ -9,9 +9,9 @@ import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
 import {
   ModelPicker,
-  type EffortOption,
-  type ModelOption,
-  type ModelProvider,
+  type ModelCapability,
+  type ModelPickerProvider,
+  type ThinkingEffort,
 } from "@/components/ui/model-picker";
 import {
   ChatBubbleBottomCenterTextIcon,
@@ -471,24 +471,145 @@ function getSystemPrompt(m?: ModelEntry): string {
   );
 }
 
-function mapCategoryToPickerProvider(category: string): ModelProvider {
+function mapCategoryToRailId(category: string): string {
   const cat = category.toLowerCase();
-  if (cat === "usick") return "usick";
   if (cat === "chatgpt") return "openai";
-  if (cat === "claude") return "claude";
-  if (cat === "deepseek") return "deepseek";
-  if (cat === "gemini") return "gemini";
-  if (cat === "qwen") return "qwen";
-  if (cat === "kimi" || cat === "moonshot") return "kimi";
-  if (cat === "ling") return "ling";
-  if (cat === "llama") return "llama";
-  if (cat === "glm") return "glm";
-  if (cat === "minimax") return "minimax";
-  if (cat === "openrouter") return "openrouter";
-  if (cat === "groq") return "groq";
-  if (cat === "ollama") return "ollama";
-  if (cat === "cloudflare") return "cloudflare";
-  return "other";
+  if (cat === "claude") return "anthropic";
+  if (cat === "gemini") return "google";
+  return cat;
+}
+
+function getProviderRailIcon(category: string): React.ReactNode | undefined {
+  const cat = category.toLowerCase();
+  // openai, anthropic, and google automatically use OpenAIIcon, ClaudeIcon, and GeminiIcon inside ModelPicker
+  if (cat === "chatgpt" || cat === "claude" || cat === "gemini") return undefined;
+  if (cat === "usick") return <BrainLogo className="size-4 shrink-0" />;
+  if (cat === "deepseek") {
+    return (
+      <svg className="size-4 shrink-0 text-[#4d6bfe]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 13c1.5-3.5 5-6 9-6 4.5 0 8.5 3 9 7-1.5 2.5-4 4-7 4-3 0-5.5-1.5-7-3L3 13Z" />
+        <path d="M12 7c-1-2-2.5-3-4-3" />
+        <circle cx="8" cy="11.5" r="1" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (cat === "qwen") {
+    return (
+      <svg className="size-4 shrink-0 text-[#615ced]" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.8 3.8L12 11.9 5.2 8.1 12 4.3Zm-7 5.2 6 3.4v6.8l-6-3.4V9.5Zm8 10.2v-6.8l6-3.4v6.8l-6 3.4Z" />
+      </svg>
+    );
+  }
+  if (cat === "kimi" || cat === "moonshot") {
+    return (
+      <svg className="size-4 shrink-0 fill-current" viewBox="0 0 24 24">
+        <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8C12.92 3.04 12.46 3 12 3Z" />
+      </svg>
+    );
+  }
+  if (cat === "llama") {
+    return (
+      <svg className="size-4 shrink-0 text-[#0668E1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.267-8-12.356-8-5.096 0-5.096 8 0 8 5.09 0 7.26-8 12.356-8Z" />
+      </svg>
+    );
+  }
+  if (cat === "groq") {
+    return (
+      <svg className="size-4 shrink-0 fill-current text-[#f55036]" viewBox="0 0 24 24">
+        <path d="M13 2L3 14h8l-2 8 10-12h-8l2-8z" />
+      </svg>
+    );
+  }
+  if (cat === "ollama") {
+    return (
+      <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 3v4" />
+        <path d="M16 3v4" />
+        <rect x="5" y="7" width="14" height="13" rx="4" />
+        <circle cx="9" cy="12" r="1" fill="currentColor" />
+        <circle cx="15" cy="12" r="1" fill="currentColor" />
+        <path d="M10 16h4" />
+      </svg>
+    );
+  }
+  if (cat === "openrouter") {
+    return (
+      <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+        <path d="M12 3v7m8 6.5-6-3.5M4 16.5l6-3.5" />
+      </svg>
+    );
+  }
+  if (cat === "cloudflare") {
+    return (
+      <svg className="size-4 shrink-0 fill-current text-[#f38020]" viewBox="0 0 24 24">
+        <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96Z" />
+      </svg>
+    );
+  }
+  if (cat === "glm") {
+    return (
+      <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="12" r="3" fill="currentColor" />
+        <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(30 12 12)" />
+        <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-30 12 12)" />
+      </svg>
+    );
+  }
+  if (cat === "minimax") {
+    return (
+      <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M4 12v3M8 9v9M12 6v15M16 9v9M20 12v3" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <rect x="9" y="9" width="6" height="6" />
+      <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+    </svg>
+  );
+}
+
+function getModelCapabilities(modelId: string, category: string): ModelCapability[] | undefined {
+  const caps: ModelCapability[] = [];
+  const lower = modelId.toLowerCase();
+  if (
+    category === "Usick" ||
+    category === "DeepSeek" ||
+    category === "ChatGPT" ||
+    category === "Claude" ||
+    category === "Gemini" ||
+    category === "Qwen" ||
+    category === "Kimi" ||
+    category === "GLM" ||
+    category === "OpenRouter" ||
+    lower.includes("r1") ||
+    lower.includes("pro") ||
+    lower.includes("70b")
+  ) {
+    caps.push("reasoning");
+  }
+  if (isVisionSupported(modelId)) {
+    caps.push("image");
+  }
+  return caps.length > 0 ? caps : undefined;
+}
+
+function mapEffortToThinking(effort: "Faster" | "Balanced" | "Max"): ThinkingEffort {
+  if (effort === "Faster") return "low";
+  if (effort === "Balanced") return "medium";
+  return "max";
+}
+
+function mapThinkingToEffort(thinking?: ThinkingEffort): "Faster" | "Balanced" | "Max" | null {
+  if (!thinking) return null;
+  if (thinking === "none" || thinking === "low") return "Faster";
+  if (thinking === "medium") return "Balanced";
+  return "Max";
 }
 
 function getModelShortDescription(m: ModelEntry, category: string): string {
@@ -3694,93 +3815,61 @@ export default function Home() {
     return posA - posB;
   });
 
-  // Convert ALL dynamic models into ModelPicker options without removing a single model.
-  // Usick One is always first as Default at the top of the primary menu;
-  // top flagship models per major family appear directly in the main popup,
-  // and all remaining models go into the "More models" submenu.
+  // Convert ALL dynamic groupedCategories into ModelPickerProvider[] without losing any model.
+  // Usick is always #1 at the top of the provider rail with Usick One as Default.
   const isFreePlan = (subscription?.plan || "free") === "free";
   const nowTs = Date.now();
-  const toPickerOption = (m: ModelEntry, catName: string, isPrimaryRow: boolean): ModelOption => {
-    const cleanName = cleanModelLabel(m.label);
-    const isUsick = catName === "Usick" || m.id === "novita:apodex/apodex-1.1-mini" || m.id.toLowerCase().includes("usick");
-    const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > nowTs);
+  const pickerProviders: ModelPickerProvider[] = groupedCategories.map((group) => {
+    const isUsickGroup = group.name === "Usick";
     return {
-      id: m.id,
-      name: cleanName,
-      provider: mapCategoryToPickerProvider(catName),
-      badge: isUsick ? "Default" : undefined,
-      family: isPrimaryRow || isUsick ? undefined : catName,
-      description: getModelShortDescription(m, catName),
-      requiresUpgrade: isFreePlan && !isUsick,
-      disabled: isDisabled,
-      disabledBadge: "Limit",
+      id: mapCategoryToRailId(group.name),
+      name: group.name,
+      icon: getProviderRailIcon(group.name),
+      models: group.items.map((m) => {
+        const cleanName = cleanModelLabel(m.label);
+        const isUsick =
+          isUsickGroup ||
+          m.id === "novita:apodex/apodex-1.1-mini" ||
+          m.id.toLowerCase().includes("usick");
+        const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > nowTs);
+        return {
+          id: m.id,
+          name: cleanName,
+          description: getModelShortDescription(m, group.name),
+          available: true,
+          capabilities: getModelCapabilities(m.id, group.name),
+          thinking: ["low", "medium", "max"] as const,
+          defaultThinking: isFreePlan ? "medium" : "max",
+          badge: isUsick ? "Default" : undefined,
+          requiresUpgrade: isFreePlan && !isUsick,
+          disabled: isDisabled,
+          disabledBadge: "Limit",
+        };
+      }),
     };
-  };
+  });
 
-  const PRIMARY_CATEGORY_PREF: { cat: string; preferredIds: string[] }[] = [
-    { cat: "Usick", preferredIds: ["novita:apodex/apodex-1.1-mini"] },
-    { cat: "ChatGPT", preferredIds: ["custom:clario/gpt-5.6-sol", "groq:openai/gpt-oss-120b"] },
-    { cat: "DeepSeek", preferredIds: ["custom:clario/deepseek-v4-pro", "custom:clario/deepseek-v4.1-flash-auto"] },
-    { cat: "Gemini", preferredIds: ["gemini:gemini-3.6-flash", "custom:clario/gemini-3.7-flash-auto"] },
-    { cat: "Claude", preferredIds: ["claude:claude-3-7-sonnet-latest", "claude:claude-3-5-sonnet-latest"] },
-    { cat: "Qwen", preferredIds: ["novita:qwen/qwen3.8-flash"] },
-  ];
-
-  const primaryIds = new Set<string>();
-  const primaryPickerModels: ModelOption[] = [];
-
-  for (const pref of PRIMARY_CATEGORY_PREF) {
-    const group = groupedCategories.find((g) => g.name === pref.cat);
-    if (!group || group.items.length === 0) continue;
-    let chosen: ModelEntry | undefined;
-    for (const pid of pref.preferredIds) {
-      chosen = group.items.find((item) => item.id === pid);
-      if (chosen) break;
-    }
-    if (!chosen) chosen = group.items[0];
-    if (chosen && !primaryIds.has(chosen.id)) {
-      primaryIds.add(chosen.id);
-      primaryPickerModels.push(toPickerOption(chosen, pref.cat, true));
-    }
-  }
-
-  // Fallback safeguard: guarantee Usick One is always first even if groupedCategories was empty
-  if (primaryPickerModels.length === 0 && FALLBACK_MODELS.length > 0) {
+  if (pickerProviders.length === 0 && FALLBACK_MODELS.length > 0) {
     const fallbackUsick = FALLBACK_MODELS[0];
-    primaryIds.add(fallbackUsick.id);
-    primaryPickerModels.push(toPickerOption(fallbackUsick, "Usick", true));
+    pickerProviders.push({
+      id: "usick",
+      name: "Usick",
+      icon: getProviderRailIcon("Usick"),
+      models: [
+        {
+          id: fallbackUsick.id,
+          name: cleanModelLabel(fallbackUsick.label),
+          description: getModelShortDescription(fallbackUsick, "Usick"),
+          capabilities: ["reasoning", "image"],
+          thinking: ["low", "medium", "max"],
+          defaultThinking: isFreePlan ? "medium" : "max",
+          badge: "Default",
+        },
+      ],
+    });
   }
 
-  const morePickerModels: ModelOption[] = [];
-  for (const group of groupedCategories) {
-    for (const m of group.items) {
-      if (!primaryIds.has(m.id)) {
-        morePickerModels.push(toPickerOption(m, group.name, false));
-      }
-    }
-  }
-
-  const effortPickerOptions: EffortOption[] = [
-    {
-      id: "Faster",
-      label: "Faster",
-      description: "Paling cepat, ringkas & to-the-point",
-      badge: "Cepat",
-    },
-    {
-      id: "Balanced",
-      label: "Balanced",
-      description: "Seimbang kecepatan & kelengkapan",
-      badge: "Seimbang",
-    },
-    {
-      id: "Max",
-      label: "Max",
-      description: "Kualitas terbaik, komprehensif & mendalam",
-      badge: "Terbaik",
-      requiresUpgrade: isFreePlan,
-    },
-  ];
+  const currentThinkingValue = mapEffortToThinking(effortLevel);
 
   const userDisplayName =
     user?.user_metadata?.username ||
@@ -4016,35 +4105,34 @@ export default function Home() {
 
             {/* LLM Selector Button (ModelPicker) */}
             <ModelPicker
+              providers={pickerProviders}
               value={activeModelObj.id}
               defaultValue={FALLBACK_MODELS[0].id}
-              models={primaryPickerModels}
-              moreModels={morePickerModels}
-              onValueChange={(nextId) => setModel(nextId)}
-              effort={effortLevel}
-              defaultEffort="Max"
-              effortOptions={effortPickerOptions}
-              effortTriggerLabel="Upaya"
-              effortDescription="Upaya lebih tinggi memberi model lebih banyak waktu untuk tugas yang kompleks."
-              moreModelsLabel="Model lainnya"
-              onEffortChange={(next) => setEffortLevel(next as "Faster" | "Balanced" | "Max")}
-              onUpgrade={(modelId) => {
-                const target = models.find((m) => m.id === modelId);
-                setSelectedLockedModelName(target ? cleanModelLabel(target.label) : "Model Pro");
+              thinking={currentThinkingValue}
+              defaultThinking={isFreePlan ? "medium" : "max"}
+              lockedThinking={isFreePlan ? ["max"] : undefined}
+              onValueChange={(nextId, _providerId, nextThinking) => {
+                setModel(nextId);
+                const mappedEffort = mapThinkingToEffort(nextThinking);
+                if (mappedEffort && !(isFreePlan && mappedEffort === "Max")) {
+                  setEffortLevel(mappedEffort);
+                }
+              }}
+              onUpgrade={(_modelId, modelName) => {
+                setSelectedLockedModelName(modelName);
                 setShowUpgradeModal(true);
               }}
-              onEffortUpgrade={() => {
+              onThinkingUpgrade={() => {
                 setSelectedLockedModelName("Upaya Penalaran: Max (Pro)");
                 setShowUpgradeModal(true);
               }}
               side="top"
               align="start"
-              footer={`Tersedia ${models.length} model AI. Usick One aktif sebagai default.`}
-              className={
+              className={`max-w-[160px] sm:max-w-[230px] shrink-0 ${
                 isDark
-                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 border border-zinc-700/60 text-zinc-200 hover:text-white"
-                  : "bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200 text-zinc-800 hover:text-black"
-              }
+                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 ring-zinc-700/60 text-zinc-200 hover:text-white data-[state=open]:bg-zinc-700/80"
+                  : "bg-zinc-100 hover:bg-zinc-200/80 ring-zinc-200 text-zinc-800 hover:text-black data-[state=open]:bg-zinc-200/80"
+              }`}
             />
 
             {/* Browse Toggle Switch */}
