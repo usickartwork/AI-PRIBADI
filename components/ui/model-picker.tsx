@@ -29,6 +29,18 @@ import {
   type SVGProps,
 } from "react";
 import { twMerge } from "tailwind-merge";
+import {
+  CloudflareIcon,
+  DeepSeekIcon,
+  GroqIcon,
+  KimiIcon,
+  MetaIcon,
+  MiniMaxIcon,
+  OllamaIcon,
+  OpenRouterIcon,
+  QwenIcon,
+  ZhipuIcon,
+} from "@/components/ui/brand-icons";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -449,6 +461,36 @@ function ProviderGlyph({
   if (provider.id === "xai") {
     return <GrokIcon aria-hidden="true" className={cn("size-4", className)} />;
   }
+  if (provider.id === "deepseek") {
+    return <DeepSeekIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "qwen") {
+    return <QwenIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "kimi") {
+    return <KimiIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "llama" || provider.id === "meta") {
+    return <MetaIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "groq") {
+    return <GroqIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "ollama") {
+    return <OllamaIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "openrouter") {
+    return <OpenRouterIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "cloudflare") {
+    return <CloudflareIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "glm" || provider.id === "zhipu") {
+    return <ZhipuIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
+  if (provider.id === "minimax") {
+    return <MiniMaxIcon aria-hidden="true" className={cn("size-4", className)} />;
+  }
   return (
     <span
       aria-hidden="true"
@@ -661,7 +703,8 @@ export function ModelPicker({
 
   const activeProvider =
     rails.find((provider) => provider.id === activeProviderId) ?? rails[0];
-  /** Search spans every provider. Without a query the list stays scoped to the active rail. */
+
+  /** Flat list across ALL providers in exact order (or filtered by search query). */
   const rows = useMemo(() => {
     if (searching) {
       return rails.flatMap((provider) =>
@@ -670,12 +713,13 @@ export function ModelPicker({
           .map((model) => ({ provider, model })),
       );
     }
-    if (!activeProvider) return [];
-    return visibleModels(activeProvider).map((model) => ({
-      provider: activeProvider,
-      model,
-    }));
-  }, [activeProvider, rails, search, searching]);
+    return rails.flatMap((provider) =>
+      visibleModels(provider).map((model) => ({
+        provider,
+        model,
+      })),
+    );
+  }, [rails, search, searching]);
 
   const activeModelIndex = Math.max(
     0,
@@ -684,8 +728,41 @@ export function ModelPicker({
 
   const providerRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const modelRefs = useRef<Array<HTMLElement | null>>([]);
+  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToProviderSection = useCallback((providerId: string) => {
+    setActiveProviderId(providerId);
+    requestAnimationFrame(() => {
+      const container = listScrollRef.current;
+      const section = sectionRefs.current[providerId];
+      if (!container || !section) return;
+      container.scrollTo({
+        top: Math.max(0, section.offsetTop - container.offsetTop),
+        behavior: "smooth",
+      });
+    });
+  }, []);
+
+  const handleListScroll = useCallback(() => {
+    if (searching) return;
+    const container = listScrollRef.current;
+    if (!container) return;
+    const scrollTop = container.scrollTop;
+    const baseOffset = container.offsetTop;
+    let currentId = rails[0]?.id ?? "";
+    for (const provider of rails) {
+      const sec = sectionRefs.current[provider.id];
+      if (sec && sec.offsetTop - baseOffset <= scrollTop + 28) {
+        currentId = provider.id;
+      }
+    }
+    if (currentId) {
+      setActiveProviderId((prev) => (prev === currentId ? prev : currentId));
+    }
+  }, [rails, searching]);
 
   useEffect(() => {
     if (!isOpen || searching) return;
@@ -913,7 +990,7 @@ export function ModelPicker({
                               }}
                               onClick={() => {
                                 setQuery("");
-                                setActiveProviderId(provider.id);
+                                scrollToProviderSection(provider.id);
                               }}
                               onKeyDown={(event) => onRailKeyDown(event, index)}
                               className={cn(
@@ -970,7 +1047,6 @@ export function ModelPicker({
                   </div>
 
                   <div
-                    key={searching ? "search" : activeProvider.id}
                     className="flex min-w-0 flex-1 flex-col rounded-tl-lg bg-popover p-2"
                   >
                     <p
@@ -979,14 +1055,16 @@ export function ModelPicker({
                     >
                       {searching
                         ? `${rows.length} ${rows.length === 1 ? "result" : "results"}`
-                        : activeProvider.name}
+                        : `Semua Model (${rows.length})`}
                     </p>
                     <div
+                      ref={listScrollRef}
+                      onScroll={handleListScroll}
                       role="listbox"
                       id={listId}
-                      aria-label={searching ? "Search results" : `${activeProvider.name} models`}
+                      aria-label={searching ? "Search results" : "All AI models"}
                       className={cn(
-                        "-mr-1 flex max-h-[min(16rem,38dvh)] min-w-0 flex-col gap-0.5 overflow-y-auto overscroll-contain pr-1",
+                        "-mr-1 flex max-h-[min(17rem,42dvh)] min-w-0 flex-col gap-0.5 overflow-y-auto overscroll-contain pr-1",
                         THIN_SCROLLBAR,
                       )}
                     >
@@ -997,77 +1075,163 @@ export function ModelPicker({
                         >
                           {`No models match "${query.trim()}"`}
                         </p>
-                      ) : null}
-                      {rows.map(({ provider, model }, index) => {
-                        const isSelected = model.id === selectedId;
-                        return (
-                          <div
-                            key={model.id}
-                            role="option"
-                            aria-selected={isSelected}
-                            aria-disabled={model.disabled || undefined}
-                            tabIndex={index === activeModelIndex ? 0 : -1}
-                            ref={(node) => {
-                              modelRefs.current[index] = node;
-                            }}
-                            onClick={() => selectModel(model.id, provider.id)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                selectModel(model.id, provider.id);
-                                return;
-                              }
-                              onListKeyDown(event, index);
-                            }}
-                            className={cn(
-                              "flex min-h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-[background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                              isSelected && "bg-muted",
-                              model.disabled && "cursor-not-allowed opacity-45",
-                            )}
-                          >
-                            {searching ? (
+                      ) : searching ? (
+                        rows.map(({ provider, model }, index) => {
+                          const isSelected = model.id === selectedId;
+                          return (
+                            <div
+                              key={model.id}
+                              role="option"
+                              aria-selected={isSelected}
+                              aria-disabled={model.disabled || undefined}
+                              tabIndex={index === activeModelIndex ? 0 : -1}
+                              ref={(node) => {
+                                modelRefs.current[index] = node;
+                              }}
+                              onClick={() => selectModel(model.id, provider.id)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  selectModel(model.id, provider.id);
+                                  return;
+                                }
+                                onListKeyDown(event, index);
+                              }}
+                              className={cn(
+                                "flex min-h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-[background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                                isSelected && "bg-muted",
+                                model.disabled && "cursor-not-allowed opacity-45",
+                              )}
+                            >
                               <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border/60">
                                 <ProviderGlyph provider={provider} />
                               </span>
-                            ) : null}
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="flex w-full min-w-0 items-center gap-1.5">
-                                <span
-                                  className="min-w-0 truncate text-sm font-medium tracking-tight"
-                                  translate="no"
-                                >
-                                  {model.name}
+                              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="flex w-full min-w-0 items-center gap-1.5">
+                                  <span
+                                    className="min-w-0 truncate text-sm font-medium tracking-tight"
+                                    translate="no"
+                                  >
+                                    {model.name}
+                                  </span>
+                                  {model.badge ? (
+                                    <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[9.5px] font-bold leading-none uppercase tracking-wider text-primary-foreground">
+                                      {model.badge}
+                                    </span>
+                                  ) : null}
+                                  {isSelected ? (
+                                    <Check aria-hidden="true" className="size-3.5 shrink-0 text-foreground" />
+                                  ) : null}
                                 </span>
-                                {model.badge ? (
-                                  <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[9.5px] font-bold leading-none uppercase tracking-wider text-primary-foreground">
-                                    {model.badge}
+                                {model.description ? (
+                                  <span className="w-full truncate text-[11px] leading-snug text-muted-foreground">
+                                    {model.description}
                                   </span>
                                 ) : null}
-                                {isSelected ? (
-                                  <Check aria-hidden="true" className="size-3.5 shrink-0 text-foreground" />
-                                ) : null}
                               </span>
-                              {model.description ? (
-                                <span className="w-full truncate text-[11px] leading-snug text-muted-foreground">
-                                  {model.description}
+                              {model.disabled ? (
+                                <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                                  {model.disabledBadge ?? "Limit"}
                                 </span>
-                              ) : null}
-                            </span>
-                            {model.disabled ? (
-                              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                                {model.disabledBadge ?? "Limit"}
-                              </span>
-                            ) : model.requiresUpgrade ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground ring-1 ring-inset ring-border">
-                                <Lock aria-hidden="true" className="size-2.5 opacity-75" />
-                                PRO
-                              </span>
-                            ) : (
-                              <CapabilityChips capabilities={model.capabilities} />
-                            )}
-                          </div>
-                        );
-                      })}
+                              ) : model.requiresUpgrade ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground ring-1 ring-inset ring-border">
+                                  <Lock aria-hidden="true" className="size-2.5 opacity-75" />
+                                  PRO
+                                </span>
+                              ) : (
+                                <CapabilityChips capabilities={model.capabilities} />
+                              )}
+                            </div>
+                          );
+                        })
+                      ) : (
+                        (() => {
+                          let flatIndex = 0;
+                          return rails.map((provider, groupIdx) => {
+                            const items = visibleModels(provider);
+                            return (
+                              <div
+                                key={provider.id}
+                                ref={(node) => {
+                                  sectionRefs.current[provider.id] = node;
+                                }}
+                                className={cn("scroll-mt-1", groupIdx > 0 && "mt-1.5 border-t border-border/50 pt-1.5")}
+                              >
+                                <div className="flex items-center gap-2 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                  <ProviderGlyph provider={provider} className="size-3.5" />
+                                  <span translate="no">{provider.name}</span>
+                                </div>
+                                {items.map((model) => {
+                                  const currentIdx = flatIndex++;
+                                  const isSelected = model.id === selectedId;
+                                  return (
+                                    <div
+                                      key={model.id}
+                                      role="option"
+                                      aria-selected={isSelected}
+                                      aria-disabled={model.disabled || undefined}
+                                      tabIndex={currentIdx === activeModelIndex ? 0 : -1}
+                                      ref={(node) => {
+                                        modelRefs.current[currentIdx] = node;
+                                      }}
+                                      onClick={() => selectModel(model.id, provider.id)}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter" || event.key === " ") {
+                                          event.preventDefault();
+                                          selectModel(model.id, provider.id);
+                                          return;
+                                        }
+                                        onListKeyDown(event, currentIdx);
+                                      }}
+                                      className={cn(
+                                        "flex min-h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-[background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                                        isSelected && "bg-muted",
+                                        model.disabled && "cursor-not-allowed opacity-45",
+                                      )}
+                                    >
+                                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span className="flex w-full min-w-0 items-center gap-1.5">
+                                          <span
+                                            className="min-w-0 truncate text-sm font-medium tracking-tight"
+                                            translate="no"
+                                          >
+                                            {model.name}
+                                          </span>
+                                          {model.badge ? (
+                                            <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[9.5px] font-bold leading-none uppercase tracking-wider text-primary-foreground">
+                                              {model.badge}
+                                            </span>
+                                          ) : null}
+                                          {isSelected ? (
+                                            <Check aria-hidden="true" className="size-3.5 shrink-0 text-foreground" />
+                                          ) : null}
+                                        </span>
+                                        {model.description ? (
+                                          <span className="w-full truncate text-[11px] leading-snug text-muted-foreground">
+                                            {model.description}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                      {model.disabled ? (
+                                        <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                                          {model.disabledBadge ?? "Limit"}
+                                        </span>
+                                      ) : model.requiresUpgrade ? (
+                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground ring-1 ring-inset ring-border">
+                                          <Lock aria-hidden="true" className="size-2.5 opacity-75" />
+                                          PRO
+                                        </span>
+                                      ) : (
+                                        <CapabilityChips capabilities={model.capabilities} />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          });
+                        })()
+                      )}
                     </div>
                   </div>
                   <div className="flex flex-col gap-2 border-t border-border/60 bg-popover p-2 sm:flex-row sm:items-center sm:gap-3 sm:px-3 sm:py-2">
