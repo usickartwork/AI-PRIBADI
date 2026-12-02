@@ -8,6 +8,12 @@ import { TechText } from "./components/TechText";
 import { BrainLogo } from "@/components/ui/brain-logo";
 import { TypewriterText } from "@/components/ui/typewriter-text";
 import {
+  ModelPicker,
+  type ModelEffort,
+  type ModelOption,
+  type ModelProvider,
+} from "@/components/ui/model-picker";
+import {
   ChatBubbleBottomCenterTextIcon,
   CodeBracketIcon,
   CalendarDaysIcon,
@@ -465,150 +471,63 @@ function getSystemPrompt(m?: ModelEntry): string {
   );
 }
 
-function ModelCategoryIcon({ category }: { category: string }) {
+function mapCategoryToPickerProvider(category: string): ModelProvider {
   const cat = category.toLowerCase();
+  if (cat === "usick") return "usick";
+  if (cat === "chatgpt") return "openai";
+  if (cat === "claude") return "claude";
+  if (cat === "deepseek") return "deepseek";
+  if (cat === "gemini") return "gemini";
+  if (cat === "qwen") return "qwen";
+  if (cat === "kimi" || cat === "moonshot") return "kimi";
+  if (cat === "ling") return "ling";
+  if (cat === "llama") return "llama";
+  if (cat === "glm") return "glm";
+  if (cat === "minimax") return "minimax";
+  if (cat === "openrouter") return "openrouter";
+  if (cat === "groq") return "groq";
+  if (cat === "ollama") return "ollama";
+  if (cat === "cloudflare") return "cloudflare";
+  return "other";
+}
 
-  if (cat === "usick") {
-    // Usick One / One Mind Official Brain Logo
-    return <BrainLogo className="w-3.5 h-3.5 shrink-0" />;
+function getModelShortDescription(m: ModelEntry, category: string): string {
+  const id = m.id.toLowerCase();
+  if (category === "Usick") return "Complex reasoning and everyday tasks";
+  if (category === "ChatGPT") {
+    if (id.includes("gpt-5")) return "Professional work and everyday tasks";
+    return "High performance reasoning and daily chat";
   }
-
-  if (cat === "chatgpt") {
-    // Official OpenAI Sparkle / Flower Hexagon
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M22.28 10.12a5.55 5.55 0 0 0-.48-4.58 5.6 5.6 0 0 0-3.92-2.77 5.63 5.63 0 0 0-4.68.75 5.54 5.54 0 0 0-3.8-1.52 5.58 5.58 0 0 0-5.26 3.82 5.57 5.57 0 0 0-2.3 4.02 5.61 5.61 0 0 0 .97 4.54 5.55 5.55 0 0 0 .48 4.58 5.6 5.6 0 0 0 3.92 2.77 5.6 5.6 0 0 0 4.68-.75 5.55 5.55 0 0 0 3.8 1.52 5.58 5.58 0 0 0 5.26-3.82 5.57 5.57 0 0 0 2.3-4.02 5.61 5.61 0 0 0-.97-4.54ZM12 14.5a2.5 2.5 0 1 1 2.5-2.5 2.5 2.5 0 0 1-2.5 2.5Z" />
-      </svg>
-    );
+  if (category === "DeepSeek") {
+    if (id.includes("r1") || id.includes("pro")) return "Complex tasks and extended analysis";
+    return "Fast logic, coding and reasoning";
   }
-
-  if (cat === "deepseek") {
-    // DeepSeek Blue Whale / Fin Icon
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 13c1.5-3.5 5-6 9-6 4.5 0 8.5 3 9 7-1.5 2.5-4 4-7 4-3 0-5.5-1.5-7-3L3 13Z" />
-        <path d="M12 7c-1-2-2.5-3-4-3" />
-        <circle cx="8" cy="11.5" r="1" fill="currentColor" />
-      </svg>
-    );
+  if (category === "Gemini") return "Fast multimodal analysis and vision";
+  if (category === "Claude") {
+    if (id.includes("opus")) return "Complex tasks and extended analysis";
+    if (id.includes("haiku")) return "Quick answers and lightweight tasks";
+    return "Everyday tasks and agentic coding";
   }
+  if (category === "Qwen") return "Fast vision and everyday workloads";
+  if (category === "Kimi") return "Long-context analysis and reasoning";
+  if (category === "Llama") return "Fast open-weights model by Meta";
+  if (category === "GLM") return "Multilingual reasoning by Zhipu AI";
+  if (category === "MiniMax") return "Structured text and fast responses";
+  if (category === "Ling") return "Lightweight fast responses";
+  if (category === "OpenRouter") return "Cloud model via OpenRouter";
+  return `AI model from ${category}`;
+}
 
-  if (cat === "qwen") {
-    // Qwen Cube / Neural Diamond Lattice
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.8 3.8L12 11.9 5.2 8.1 12 4.3Zm-7 5.2 6 3.4v6.8l-6-3.4V9.5Zm8 10.2v-6.8l6-3.4v6.8l-6 3.4Z" />
-      </svg>
-    );
-  }
+function mapEffortToModelEffort(effort: "Faster" | "Balanced" | "Max"): ModelEffort {
+  if (effort === "Faster") return "low";
+  if (effort === "Balanced") return "medium";
+  return "extra";
+}
 
-  if (cat === "claude") {
-    // Claude Anthropic Sunburst Spark
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v3.08a1.5 1.5 0 0 1-3 0V3.5A1.5 1.5 0 0 1 12 2Zm7.07 3.93a1.5 1.5 0 0 1 0 2.12l-2.18 2.18a1.5 1.5 0 1 1-2.12-2.12l2.18-2.18a1.5 1.5 0 0 1 2.12 0ZM22 12a1.5 1.5 0 0 1-1.5 1.5h-3.08a1.5 1.5 0 0 1 0-3h3.08A1.5 1.5 0 0 1 22 12Zm-3.93 7.07a1.5 1.5 0 0 1-2.12 0l-2.18-2.18a1.5 1.5 0 1 1 2.12-2.12l2.18 2.18a1.5 1.5 0 0 1 0 2.12ZM12 22a1.5 1.5 0 0 1-1.5-1.5v-3.08a1.5 1.5 0 0 1 3 0v3.08A1.5 1.5 0 0 1 12 22Zm-7.07-3.93a1.5 1.5 0 0 1 0-2.12l2.18-2.18a1.5 1.5 0 1 1 2.12 2.12l-2.18 2.18a1.5 1.5 0 0 1-2.12 0ZM2 12a1.5 1.5 0 0 1 1.5-1.5h3.08a1.5 1.5 0 0 1 0 3H3.5A1.5 1.5 0 0 1 2 12Zm3.93-7.07a1.5 1.5 0 0 1 2.12 0l2.18 2.18a1.5 1.5 0 1 1-2.12 2.12L6.05 7.05a1.5 1.5 0 0 1 0-2.12Z" />
-      </svg>
-    );
-  }
-
-  if (cat === "gemini") {
-    // Google Gemini Sparkle Star
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M12 2C12 7.52 7.52 12 2 12c5.52 0 10 4.48 10 10 0-5.52 4.48-10 10-10-5.52 0-10-4.48-10-10Z" />
-      </svg>
-    );
-  }
-
-  if (cat === "llama") {
-    // Meta Llama / Infinity Loop
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.267-8-12.356-8-5.096 0-5.096 8 0 8 5.09 0 7.26-8 12.356-8Z" />
-      </svg>
-    );
-  }
-
-  if (cat === "groq") {
-    // Groq Ultra-fast Lightning
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M13 2L3 14h8l-2 8 10-12h-8l2-8z" />
-      </svg>
-    );
-  }
-
-  if (cat === "ollama") {
-    // Ollama Llama / Alpaca Silhouette
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 3v4" />
-        <path d="M16 3v4" />
-        <rect x="5" y="7" width="14" height="13" rx="4" />
-        <circle cx="9" cy="12" r="1" fill="currentColor" />
-        <circle cx="15" cy="12" r="1" fill="currentColor" />
-        <path d="M10 16h4" />
-      </svg>
-    );
-  }
-
-  if (cat === "openrouter") {
-    // OpenRouter Hexagon Network Nodes
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-        <circle cx="12" cy="12" r="2" fill="currentColor" />
-        <path d="M12 3v7m8 6.5-6-3.5M4 16.5l6-3.5" />
-      </svg>
-    );
-  }
-
-  if (cat === "cloudflare") {
-    // Cloudflare Cloud Icon
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96Z" />
-      </svg>
-    );
-  }
-
-  if (cat === "glm") {
-    // GLM Zhipu AI Orbit / Atoms
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="3" fill="currentColor" />
-        <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(30 12 12)" />
-        <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-30 12 12)" />
-      </svg>
-    );
-  }
-
-  if (cat === "minimax") {
-    // MiniMax Double Wave / Audio Spectrum
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <path d="M4 12v3M8 9v9M12 6v15M16 9v9M20 12v3" />
-      </svg>
-    );
-  }
-
-  if (cat === "kimi" || cat === "moonshot") {
-    // Moonshot AI / Kimi Crescent Star
-    return (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8C12.92 3.04 12.46 3 12 3Z" />
-      </svg>
-    );
-  }
-
-  // Default Fallback: AI Chip Icon
-  return (
-    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="4" y="4" width="16" height="16" rx="2" />
-      <rect x="9" y="9" width="6" height="6" />
-      <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
-    </svg>
-  );
+function mapModelEffortToEffortLevel(effort: ModelEffort): "Faster" | "Balanced" | "Max" {
+  if (effort === "low") return "Faster";
+  if (effort === "medium") return "Balanced";
+  return "Max";
 }
 
 function LockedFeatureView({
@@ -849,7 +768,9 @@ export default function Home() {
     }
     return "Max";
   });
-  const [effortMenuOpen, setEffortMenuOpen] = useState(false);
+  const [uiModelEffort, setUiModelEffort] = useState<ModelEffort>(() =>
+    mapEffortToModelEffort(effortLevel)
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -857,6 +778,11 @@ export default function Home() {
         localStorage.setItem("usick-effort-level", effortLevel);
       } catch {}
     }
+    setUiModelEffort((prev) => {
+      if (effortLevel === "Faster") return "low";
+      if (effortLevel === "Balanced") return "medium";
+      return prev === "high" ? "high" : "extra";
+    });
   }, [effortLevel]);
   // Simpan model yang limit beserta timestamp kapan bisa di-reset kembali (default reset: 5 menit)
   // Usick One (novita:apodex/apodex-1.1-mini) tidak pernah dinonaktifkan karena memiliki sistem multi-engine auto-failover
@@ -892,7 +818,6 @@ export default function Home() {
       setSidebarOpen(true);
     }
   }, []);
-  const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [messageFeedback, setMessageFeedback] = useState<Record<string, "like" | "dislike">>({});
@@ -2172,7 +2097,6 @@ export default function Home() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
-  const inputDropdownRef = useRef<HTMLDivElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -2329,16 +2253,9 @@ export default function Home() {
     e.target.value = "";
   };
 
-  // Close dropdown and attach menu on outside click
+  // Close attach menu on outside click
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (
-        inputDropdownRef.current &&
-        !inputDropdownRef.current.contains(e.target as Node)
-      ) {
-        setModelDropdownOpen(false);
-        setEffortMenuOpen(false);
-      }
       if (
         attachMenuRef.current &&
         !attachMenuRef.current.contains(e.target as Node)
@@ -3778,6 +3695,7 @@ export default function Home() {
     "DeepSeek",
     "Qwen",
     "Kimi",
+    "Ling",
     "Claude",
     "Gemini",
     "Llama",
@@ -3796,6 +3714,46 @@ export default function Home() {
     const posB = idxB === -1 ? 999 : idxB;
     return posA - posB;
   });
+
+  // Convert ALL models into one ordered, grouped list (no "More models" button).
+  // Usick One is always first at the very top as Default.
+  const isFreePlan = (subscription?.plan || "free") === "free";
+  const nowTs = Date.now();
+  const pickerModels: ModelOption[] = [];
+  for (const group of groupedCategories) {
+    const isUsickGroup = group.name === "Usick";
+    for (const m of group.items) {
+      const cleanName = cleanModelLabel(m.label);
+      const isUsick =
+        isUsickGroup ||
+        m.id === "novita:apodex/apodex-1.1-mini" ||
+        m.id.toLowerCase().includes("usick");
+      const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > nowTs);
+      pickerModels.push({
+        id: m.id,
+        name: cleanName,
+        provider: mapCategoryToPickerProvider(group.name),
+        category: group.name,
+        badge: isUsick ? "Default" : undefined,
+        description: getModelShortDescription(m, group.name),
+        requiresUpgrade: isFreePlan && !isUsick,
+        disabled: isDisabled,
+        disabledBadge: "Limit",
+      });
+    }
+  }
+
+  if (pickerModels.length === 0 && FALLBACK_MODELS.length > 0) {
+    const fallbackUsick = FALLBACK_MODELS[0];
+    pickerModels.push({
+      id: fallbackUsick.id,
+      name: cleanModelLabel(fallbackUsick.label),
+      provider: "usick",
+      category: "Usick",
+      badge: "Default",
+      description: getModelShortDescription(fallbackUsick, "Usick"),
+    });
+  }
 
   const userDisplayName =
     user?.user_metadata?.username ||
@@ -4029,352 +3987,37 @@ export default function Home() {
               </AnimatePresence>
             </div>
 
-            {/* LLM Selector Button */}
-            <div className="relative shrink-0" ref={inputDropdownRef}>
-              <button
-                type="button"
-                onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
-                className={`h-9 sm:h-10 flex items-center gap-1.5 sm:gap-2 rounded-full border px-3 sm:px-3.5 py-1.5 sm:py-1.5 text-[13px] sm:text-[13px] font-medium transition cursor-pointer max-w-[140px] sm:max-w-[210px] ${
-                  isDark
-                    ? "bg-zinc-800/90 hover:bg-zinc-700/80 border-zinc-700/60 text-zinc-200"
-                    : "bg-zinc-100 hover:bg-zinc-200/80 border-zinc-200 text-zinc-800"
-                }`}
-                title="Pilih Model AI"
-              >
-                <ModelCategoryIcon category={getModelCategory(activeModelObj)} />
-                <span className="truncate">
-                  {cleanModelLabel(activeModelObj.label)}
-                </span>
-                <svg className={`w-3.5 h-3.5 sm:w-3.5 sm:h-3.5 shrink-0 text-zinc-400 transition-transform duration-200 ${
-                  modelDropdownOpen ? "rotate-180" : ""
-                }`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {/* Popover backdrop mobile */}
-              <AnimatePresence>
-                {modelDropdownOpen && (
-                  <motion.div
-                    key="model-backdrop"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.16 }}
-                    className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs sm:hidden"
-                    onClick={() => {
-                      setModelDropdownOpen(false);
-                      setEffortMenuOpen(false);
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
-              </AnimatePresence>
-
-              {/* Popover list */}
-              <AnimatePresence>
-                {modelDropdownOpen && (
-                  <motion.div
-                    key="model-popover"
-                    initial={{ opacity: 0, scale: 0.94, y: 8 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: 8 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className={`fixed inset-x-3 bottom-[76px] z-50 max-h-[50vh] rounded-2xl border p-2 overflow-y-auto sm:fixed-none sm:absolute sm:bottom-full sm:left-0 sm:inset-x-auto sm:mb-2 sm:w-80 sm:max-h-80 origin-bottom-left ${
-                      isDark
-                        ? "bg-[#18181c] border-zinc-800 text-zinc-200 shadow-2xl shadow-black/80"
-                        : "bg-white border-zinc-200 text-black shadow-2xl"
-                    }`}
-                  >
-                  <div className={`flex items-center justify-between px-3 py-2 text-[10px] font-bold uppercase tracking-wider border-b ${
-                    isDark ? "border-zinc-800 text-zinc-400" : "border-zinc-100 text-black"
-                  }`}>
-                    <span>Pilih Model LLM ({models.length})</span>
-                    <button
-                      onClick={() => {
-                        setModelDropdownOpen(false);
-                        setEffortMenuOpen(false);
-                      }}
-                      className={`sm:hidden ${isDark ? "text-zinc-400 hover:text-white" : "text-zinc-400 hover:text-black"}`}
-                    >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-
-                  {/* Upaya Item (Reasoning Effort Menu Row) */}
-                  <div className={`py-1 border-b ${isDark ? "border-zinc-800" : "border-zinc-100"}`}>
-                    <button
-                      type="button"
-                      onClick={() => setEffortMenuOpen((prev) => !prev)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
-                        effortMenuOpen
-                          ? isDark
-                            ? "bg-white/10 text-white font-semibold"
-                            : "bg-black/5 text-zinc-950 font-semibold"
-                          : isDark
-                          ? "hover:bg-white/5 text-zinc-200"
-                          : "hover:bg-zinc-100 text-zinc-800"
-                      }`}
-                    >
-                      <span className="font-medium">Upaya</span>
-                      <div className="flex items-center gap-1.5 text-zinc-400">
-                        <span className="text-xs">{effortLevel}</span>
-                        <svg
-                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                            effortMenuOpen ? "translate-x-0.5 text-white" : ""
-                          }`}
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      </div>
-                    </button>
-                  </div>
-
-                  <div className={`py-1 divide-y ${isDark ? "divide-zinc-800" : "divide-zinc-100"}`}>
-                    {groupedCategories.map((group) => {
-                      const isUsickGroup = group.name === "Usick";
-                      return (
-                        <div
-                          key={group.name}
-                          className={`py-1.5 first:pt-0.5 last:pb-0.5 ${
-                            isUsickGroup
-                              ? (isDark ? "bg-white/[0.04] rounded-xl my-1 p-1" : "bg-black/[0.03] rounded-xl my-1 p-1")
-                              : ""
-                          }`}
-                        >
-                          <div className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${
-                            isUsickGroup
-                              ? (isDark ? "text-white" : "text-black")
-                              : (isDark ? "text-zinc-300" : "text-black")
-                          }`}>
-                            <div className="flex items-center gap-2">
-                              <ModelCategoryIcon category={group.name} />
-                              <span>{group.name}</span>
-                            </div>
-                            {isUsickGroup && (
-                              <span className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                                isDark
-                                  ? "bg-white text-black shadow-xs shadow-white/20"
-                                  : "bg-black text-white shadow-xs shadow-black/20"
-                              }`}>
-                                Default
-                              </span>
-                            )}
-                          </div>
-                          <div className="space-y-0.5">
-                            {group.items.map((m, idx) => {
-                              const isSelected = m.id === model;
-                              const isDisabled = Boolean(disabledModels[m.id] && disabledModels[m.id] > Date.now());
-                              const cleanName = cleanModelLabel(m.label);
-                              const isUsick = isUsickGroup || m.id === "novita:apodex/apodex-1.1-mini" || m.id.toLowerCase().includes("usick");
-                              const isLocked = (subscription?.plan || "free") === "free" && !isUsick;
-                              return (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  disabled={isDisabled}
-                                  onClick={() => {
-                                    if (isDisabled) return;
-                                    if (isLocked) {
-                                      setSelectedLockedModelName(cleanName);
-                                      setShowUpgradeModal(true);
-                                      return;
-                                    }
-                                    setModel(m.id);
-                                    setModelDropdownOpen(false);
-                                  }}
-                                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition relative ${
-                                    isDisabled
-                                      ? "opacity-40 cursor-not-allowed line-through text-zinc-500"
-                                      : isSelected
-                                      ? (isDark
-                                          ? "bg-white text-black font-semibold shadow-xs cursor-pointer"
-                                          : "bg-black text-white font-medium shadow-xs cursor-pointer")
-                                      : isUsick
-                                      ? (isDark
-                                          ? "bg-zinc-800/90 hover:bg-zinc-750 text-white font-semibold border border-zinc-700/80 cursor-pointer shadow-xs"
-                                          : "bg-zinc-100 hover:bg-zinc-200/90 text-black font-semibold border border-zinc-300 cursor-pointer shadow-xs")
-                                      : isLocked
-                                      ? (isDark
-                                          ? "text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200 cursor-pointer opacity-80 hover:opacity-100"
-                                          : "text-zinc-600 hover:bg-zinc-100 hover:text-black font-medium cursor-pointer opacity-80 hover:opacity-100")
-                                      : (isDark
-                                          ? "text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
-                                          : "text-black hover:bg-zinc-100 hover:text-black font-medium cursor-pointer")
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-2 truncate pr-2">
-                                    <span
-                                      className={`text-[11px] font-semibold w-4 shrink-0 ${
-                                        isDisabled
-                                          ? "text-zinc-600"
-                                          : isSelected
-                                          ? (isDark ? "text-zinc-600" : "text-zinc-300")
-                                          : isUsick
-                                          ? (isDark ? "text-zinc-300" : "text-zinc-700")
-                                          : (isDark ? "text-zinc-500" : "text-zinc-500")
-                                      }`}
-                                    >
-                                      {idx + 1}.
-                                    </span>
-                                    <span className="truncate">{cleanName}</span>
-                                  </div>
-                                  {isDisabled ? (
-                                    <span className="text-[10px] font-mono shrink-0 uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400">
-                                      Limit
-                                    </span>
-                                  ) : isLocked ? (
-                                    <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 border ${
-                                      isDark
-                                        ? "bg-zinc-800 text-zinc-300 border-zinc-700/80"
-                                        : "bg-zinc-100 text-zinc-700 border-zinc-300"
-                                    }`}>
-                                      <svg className="w-2.5 h-2.5 opacity-70 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                                      </svg>
-                                      PRO
-                                    </span>
-                                  ) : isSelected ? (
-                                    <svg
-                                      className={`w-4 h-4 shrink-0 ${isDark ? "text-black" : "text-white"}`}
-                                      fill="none"
-                                      viewBox="0 0 24 24"
-                                      stroke="currentColor"
-                                    >
-                                      <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2.5}
-                                        d="M5 13l4 4L19 7"
-                                      />
-                                    </svg>
-                                  ) : null}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Sub-panel Upaya (Floating beside model menu on desktop, or popup on mobile) */}
-              <AnimatePresence>
-                {modelDropdownOpen && effortMenuOpen && (
-                  <motion.div
-                    key="effort-popover"
-                    initial={{ opacity: 0, scale: 0.94, y: 6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: 6 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className={`fixed inset-x-3 bottom-[80px] z-50 rounded-2xl border p-3 shadow-2xl sm:fixed-none sm:absolute sm:bottom-full sm:left-[calc(100%+8px)] sm:inset-x-auto sm:mb-2 sm:w-80 origin-bottom-left ${
-                      isDark
-                        ? "bg-[#212121] border-zinc-800/90 text-zinc-100 shadow-black/80"
-                        : "bg-white border-zinc-200 text-zinc-900 shadow-xl"
-                    }`}
-                  >
-                  {/* Options List: 3 Categories (Faster -> Balanced -> Max) */}
-                  <div className="space-y-1">
-                    {[
-                      {
-                        id: "Faster",
-                        label: "Faster",
-                        desc: "Paling cepat, ringkas & to-the-point",
-                        badge: "Cepat",
-                      },
-                      {
-                        id: "Balanced",
-                        label: "Balanced",
-                        desc: "Seimbang kecepatan & kelengkapan",
-                        badge: "Seimbang",
-                      },
-                      {
-                        id: "Max",
-                        label: "Max",
-                        desc: "Kualitas terbaik, komprehensif & mendalam",
-                        badge: "Terbaik",
-                      },
-                    ].map((opt) => {
-                      const isSelected = effortLevel === opt.id;
-                      const isMaxLocked = opt.id === "Max" && (subscription?.plan || "free") === "free";
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            if (isMaxLocked) {
-                              setSelectedLockedModelName("Upaya Penalaran: Max (Pro)");
-                              setShowUpgradeModal(true);
-                              setEffortMenuOpen(false);
-                              return;
-                            }
-                            setEffortLevel(opt.id as any);
-                            setEffortMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer text-left ${
-                            isSelected && !isMaxLocked
-                              ? isDark
-                                ? "bg-white/10 text-white font-semibold"
-                                : "bg-zinc-100 text-zinc-950 font-semibold"
-                              : isMaxLocked
-                              ? isDark
-                                ? "text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200"
-                                : "text-zinc-600 hover:bg-zinc-100 hover:text-black font-medium"
-                              : isDark
-                              ? "hover:bg-white/5 text-zinc-300 hover:text-white"
-                              : "hover:bg-zinc-50 text-zinc-700 hover:text-zinc-950"
-                          }`}
-                        >
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold">{opt.label}</span>
-                              {isMaxLocked ? (
-                                <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 border ${
-                                  isDark
-                                    ? "bg-zinc-800 text-zinc-300 border-zinc-700/80"
-                                    : "bg-zinc-100 text-zinc-700 border-zinc-300"
-                                }`}>
-                                  <svg className="w-2.5 h-2.5 opacity-70 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                                  </svg>
-                                  PRO
-                                </span>
-                              ) : opt.badge ? (
-                                <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
-                                  opt.id === "Max"
-                                    ? isDark ? "bg-white/20 text-white font-semibold" : "bg-black/10 text-black font-semibold"
-                                    : isDark ? "bg-zinc-800 text-zinc-400" : "bg-zinc-200/80 text-zinc-700"
-                                }`}>
-                                  {opt.badge}
-                                </span>
-                              ) : null}
-                            </div>
-                            <span className={`text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                              {opt.desc}
-                            </span>
-                          </div>
-
-                          {isSelected && !isMaxLocked && (
-                            <svg className={`w-4 h-4 shrink-0 ml-auto ${isDark ? "text-white" : "text-black"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            {/* LLM Selector Button (ModelPicker) */}
+            <ModelPicker
+              value={activeModelObj.id}
+              defaultValue={FALLBACK_MODELS[0].id}
+              models={pickerModels}
+              onValueChange={(nextId) => setModel(nextId)}
+              effort={uiModelEffort}
+              defaultEffort={isFreePlan ? "medium" : "extra"}
+              lockedEfforts={isFreePlan ? ["high", "extra"] : undefined}
+              onEffortChange={(next) => {
+                setUiModelEffort(next);
+                setEffortLevel(mapModelEffortToEffortLevel(next));
+              }}
+              onUpgrade={(modelId) => {
+                const target = models.find((m) => m.id === modelId);
+                setSelectedLockedModelName(target ? cleanModelLabel(target.label) : "Model Pro");
+                setShowUpgradeModal(true);
+              }}
+              onEffortUpgrade={(effortId) => {
+                setSelectedLockedModelName(`Upaya Penalaran: ${effortId === "extra" ? "Extra" : "High"} (Pro)`);
+                setShowUpgradeModal(true);
+              }}
+              side="top"
+              align="start"
+              footer="Choose a model from Usick, OpenAI, DeepSeek, Gemini, Anthropic, or others. Availability depends on your provider."
+              className={
+                isDark
+                  ? "bg-zinc-800/90 hover:bg-zinc-700/80 border border-zinc-700/60 text-zinc-200 hover:text-white"
+                  : "bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200 text-zinc-800 hover:text-black"
+              }
+            />
 
             {/* Browse Toggle Switch */}
             <button
