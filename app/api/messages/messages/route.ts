@@ -36,7 +36,8 @@ export async function GET(req: Request) {
     let q = db
       .from("msg_messages")
       .select("id, sender_id, body, message_type, reply_to_id, is_deleted, created_at")
-      .eq("conversation_id", conversationId);
+      .eq("conversation_id", conversationId)
+      .neq("message_type", "call_signal");
 
     if (after && !Number.isNaN(Date.parse(after))) {
       q = q.gt("created_at", after).order("created_at", { ascending: true }).limit(200);
@@ -123,6 +124,7 @@ export async function POST(req: Request) {
       .from("msg_messages")
       .select("id", { count: "exact", head: true })
       .eq("sender_id", me)
+      .neq("message_type", "call_signal")
       .gte("created_at", since);
     if (rateErr) throw rateErr;
     if ((count ?? 0) >= MESSAGES_PER_MINUTE) throw new MsgError("Terlalu banyak pesan. Tunggu sebentar.", 429);

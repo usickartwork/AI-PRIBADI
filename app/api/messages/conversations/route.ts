@@ -64,7 +64,8 @@ export async function GET() {
           .from("msg_messages")
           .select("id", { count: "exact", head: true })
           .eq("conversation_id", c.id)
-          .neq("sender_id", me);
+          .neq("sender_id", me)
+          .neq("message_type", "call_signal");
         if (lastRead) q = q.gt("created_at", lastRead);
         const { count, error } = await q;
         if (error) throw error;

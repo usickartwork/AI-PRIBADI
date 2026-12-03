@@ -16,7 +16,45 @@ import {
   isTrackReference,
   type TrackReference,
 } from "@livekit/components-react";
-import { ConnectionState, DisconnectReason, MediaDeviceFailure, Track } from "livekit-client";
+import {
+  ConnectionState,
+  DisconnectReason,
+  MediaDeviceFailure,
+  Room,
+  RoomEvent,
+  Track,
+  type RoomConnectOptions,
+  type RoomOptions,
+} from "livekit-client";
+
+const AUDIO_CAPTURE_DEFAULTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+} as const;
+
+const ROOM_OPTIONS: RoomOptions = {
+  adaptiveStream: true,
+  dynacast: true,
+  disconnectOnPageLeave: false,
+  stopLocalTrackOnUnpublish: true,
+  audioCaptureDefaults: AUDIO_CAPTURE_DEFAULTS,
+};
+
+const DIRECT_CONNECT_OPTIONS: RoomConnectOptions = {
+  autoSubscribe: true,
+  peerConnectionTimeout: 15000,
+  websocketTimeout: 15000,
+  maxRetries: 3,
+};
+
+const RELAY_CONNECT_OPTIONS: RoomConnectOptions = {
+  autoSubscribe: true,
+  peerConnectionTimeout: 15000,
+  websocketTimeout: 15000,
+  maxRetries: 3,
+  rtcConfig: { iceTransportPolicy: "relay" },
+};
 import {
   Mic,
   MicOff,
@@ -744,6 +782,8 @@ interface RoomBridgeProps {
   onToggleSpeaker: () => void;
   onConnectedRef: React.MutableRefObject<(() => void) | undefined>;
   onEndCallRef: React.MutableRefObject<((reason?: string) => void) | undefined>;
+  onDeviceError: (msg: string | null) => void;
+  onRequestRelayFallback: () => void;
 }
 
 function LiveKitRoomBridge({
@@ -773,6 +813,8 @@ function LiveKitRoomBridge({
   onToggleSpeaker,
   onConnectedRef,
   onEndCallRef,
+  onDeviceError,
+  onRequestRelayFallback,
 }: RoomBridgeProps) {
   const room = useRoomContext();
   const connectionState = useConnectionState(room);
@@ -783,13 +825,113 @@ function LiveKitRoomBridge({
     onlySubscribed: false,
   });
 
+  const mediaPublishedRoomRef = useRef<Room | null>(null);
+  const hadRemotePeerRef = useRef(false);
+
+  useEffect(() => {
+    hadRemotePeerRef.current = false;
+  }, [room]);
+
+  // Publish mic & camera independently ONCE after room connects so media errors never kill the room
+  useEffect(() => {
+    if (connectionState !== ConnectionState.Connected) return;
+    room.startAudio().catch(() => {});
+
+    if (mediaPublishedRoomRef.current === room) return;
+    mediaPublishedRoomRef.current = room;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        await localParticipant.setMicrophoneEnabled(true, AUDIO_CAPTURE_DEFAULTS);
+      } catch (err) {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : String(err);
+          const isPerm = /NotAllowedError|Permission/i.test(msg);
+          onDeviceError(
+            isPerm
+              ? "Izin mikrofon belum diberikan pada browser ini."
+              : "Mikrofon tidak dapat diakses."
+          );
+        }
+      }
+
+      if (callType === "video" && !cancelled) {
+        try {
+          await localParticipant.setCameraEnabled(true);
+        } catch (err) {
+          if (!cancelled) {
+            const msg = err instanceof Error ? err.message : String(err);
+            const isPerm = /NotAllowedError|Permission/i.test(msg);
+            onDeviceError(
+              isPerm
+                ? "Izin kamera belum diberikan pada browser ini."
+                : "Kamera tidak dapat diakses."
+            );
+          }
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionState, room, localParticipant, callType, onDeviceError]);
+
+  // Watchdog: switch to TURN/TLS relay if direct connection hangs > 12s
+  useEffect(() => {
+    if (connectionState === ConnectionState.Connected || relayMode) return;
+    const isTerminalStatus =
+      callStatus === "ditolak" ||
+      callStatus === "dibatalkan" ||
+      callStatus === "berakhir" ||
+      callStatus === "gagal" ||
+      callStatus === "tidak_terjawab";
+    if (isTerminalStatus) return;
+
+    const timer = setTimeout(() => {
+      onRequestRelayFallback();
+    }, 12000);
+    return () => clearTimeout(timer);
+  }, [connectionState, relayMode, callStatus, onRequestRelayFallback]);
+
   // Sinkronisasi status tersambung otomatis segera setelah room & lawan bicara aktif
   useEffect(() => {
-    if (connectionState === ConnectionState.Connected && remoteParticipants.length > 0) {
-      onConnectedRef.current?.();
-      room.startAudio().catch(() => {});
-    }
+    const syncConnected = () => {
+      if (
+        room.state === ConnectionState.Connected &&
+        (remoteParticipants.length > 0 || room.remoteParticipants.size > 0)
+      ) {
+        hadRemotePeerRef.current = true;
+        onConnectedRef.current?.();
+        room.startAudio().catch(() => {});
+      }
+    };
+    syncConnected();
+    room.on(RoomEvent.ParticipantConnected, syncConnected);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, syncConnected);
+    };
   }, [connectionState, remoteParticipants.length, onConnectedRef, room]);
+
+  // Auto-end gracefully if remote peer leaves and does not return within 4s
+  useEffect(() => {
+    if (
+      !hadRemotePeerRef.current ||
+      connectionState !== ConnectionState.Connected ||
+      callStatus !== "tersambung" ||
+      remoteParticipants.length > 0 ||
+      room.remoteParticipants.size > 0
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (room.state === ConnectionState.Connected && room.remoteParticipants.size === 0) {
+        onEndCallRef.current?.("Lawan bicara mengakhiri panggilan.");
+      }
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [connectionState, callStatus, remoteParticipants.length, room, onEndCallRef]);
 
   const handleToggleMic = useCallback(async () => {
     try {
@@ -1211,6 +1353,73 @@ export default function LiveKitCallModal({
     setIsSpeakerOn((prev) => !prev);
   }, []);
 
+  const handleRequestRelayFallback = useCallback(() => {
+    if (!relayModeRef.current && !isTerminalRef.current) {
+      retryingRelayRef.current = true;
+      setRelayMode(true);
+      setTimeout(() => {
+        retryingRelayRef.current = false;
+      }, 1500);
+    }
+  }, []);
+
+  const handleRoomError = useCallback((err: Error) => {
+    console.error("[livekit-room] error:", err);
+    const errName = (err as { name?: string })?.name || "";
+    const errMsg = err?.message || "";
+    const isMediaErr =
+      /NotAllowedError|NotFoundError|NotReadableError|OverconstrainedError|AbortError|PermissionDenied/i.test(
+        errName
+      ) || /permission|microphone|camera|device|getUserMedia/i.test(errMsg);
+    if (isMediaErr) {
+      setDeviceError(
+        /NotAllowedError|Permission/i.test(`${errName} ${errMsg}`)
+          ? "Izin mikrofon/kamera belum diberikan pada browser ini."
+          : "Perangkat audio/kamera tidak dapat diakses."
+      );
+      return;
+    }
+
+    if (/already connected|Client initiated|cancelled/i.test(errMsg)) {
+      return;
+    }
+
+    if (!relayModeRef.current && !isTerminalRef.current) {
+      retryingRelayRef.current = true;
+      setRelayMode(true);
+      setTimeout(() => {
+        retryingRelayRef.current = false;
+      }, 1500);
+    } else if (!isTerminalRef.current) {
+      const msg = errMsg || "Gagal menyambung ke server panggilan.";
+      setDeviceError(msg);
+      onConnectionFailedRef.current?.(msg);
+    }
+  }, []);
+
+  const handleRoomDisconnected = useCallback((reason?: DisconnectReason) => {
+    if (retryingRelayRef.current || isTerminalRef.current) return;
+    if (reason === DisconnectReason.CLIENT_INITIATED) return;
+    onEndCallRef.current?.("Koneksi terputus dari room.");
+  }, []);
+
+  const handleMediaDeviceFailure = useCallback((failure?: MediaDeviceFailure, kind?: MediaDeviceKind) => {
+    const isPermission = failure === MediaDeviceFailure.PermissionDenied;
+    if (kind === "videoinput") {
+      setDeviceError(
+        isPermission
+          ? "Izin kamera belum diberikan pada browser ini."
+          : "Kamera tidak dapat diakses."
+      );
+    } else {
+      setDeviceError(
+        isPermission
+          ? "Izin mikrofon belum diberikan pada browser ini."
+          : "Mikrofon tidak dapat diakses."
+      );
+    }
+  }, []);
+
   const statusLabels: Record<CallStatus, string> = {
     memanggil: mode === "incoming" ? "Panggilan Masuk..." : "Memanggil...",
     menghubungkan: "Menghubungkan...",
@@ -1232,72 +1441,13 @@ export default function LiveKitCallModal({
       serverUrl={livekitUrl!}
       token={livekitToken!}
       connect={true}
-      audio={{
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      }}
-      video={callType === "video"}
-      options={{
-        adaptiveStream: true,
-        dynacast: true,
-        disconnectOnPageLeave: false,
-        stopLocalTrackOnUnpublish: true,
-        audioCaptureDefaults: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      }}
-      connectOptions={
-        relayMode
-          ? {
-              autoSubscribe: true,
-              peerConnectionTimeout: 10000,
-              websocketTimeout: 10000,
-              rtcConfig: { iceTransportPolicy: "relay" },
-            }
-          : {
-              autoSubscribe: true,
-              peerConnectionTimeout: 8000,
-              websocketTimeout: 8000,
-            }
-      }
-      onError={(err) => {
-        console.error("[livekit-room] error:", err);
-        if (!relayModeRef.current && !isTerminalRef.current) {
-          retryingRelayRef.current = true;
-          setRelayMode(true);
-          setTimeout(() => {
-            retryingRelayRef.current = false;
-          }, 1200);
-        } else if (!isTerminalRef.current) {
-          const msg = err?.message || "Gagal menyambung ke server panggilan.";
-          setDeviceError(msg);
-          onConnectionFailedRef.current?.(msg);
-        }
-      }}
-      onDisconnected={(reason) => {
-        if (retryingRelayRef.current || isTerminalRef.current) return;
-        if (reason === DisconnectReason.CLIENT_INITIATED) return;
-        onEndCallRef.current?.("Koneksi terputus dari room.");
-      }}
-      onMediaDeviceFailure={(failure, kind) => {
-        const isPermission = failure === MediaDeviceFailure.PermissionDenied;
-        if (kind === "videoinput") {
-          setDeviceError(
-            isPermission
-              ? "Izin kamera belum diberikan pada browser ini."
-              : "Kamera tidak dapat diakses."
-          );
-        } else {
-          setDeviceError(
-            isPermission
-              ? "Izin mikrofon belum diberikan pada browser ini."
-              : "Mikrofon tidak dapat diakses."
-          );
-        }
-      }}
+      audio={false}
+      video={false}
+      options={ROOM_OPTIONS}
+      connectOptions={relayMode ? RELAY_CONNECT_OPTIONS : DIRECT_CONNECT_OPTIONS}
+      onError={handleRoomError}
+      onDisconnected={handleRoomDisconnected}
+      onMediaDeviceFailure={handleMediaDeviceFailure}
       className="contents"
     >
       <LiveKitRoomBridge
@@ -1327,6 +1477,8 @@ export default function LiveKitCallModal({
         onToggleSpeaker={handleToggleSpeaker}
         onConnectedRef={onConnectedRef}
         onEndCallRef={onEndCallRef}
+        onDeviceError={setDeviceError}
+        onRequestRelayFallback={handleRequestRelayFallback}
       />
     </LiveKitRoom>
   ) : (

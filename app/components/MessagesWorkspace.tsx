@@ -1008,7 +1008,12 @@ export default function MessagesWorkspace({
       if (!peerId || !callId) return;
       void api("/api/messages/calls", {
         method: "POST",
-        body: JSON.stringify({ action, peerId, callId }),
+        body: JSON.stringify({
+          action,
+          peerId,
+          callId,
+          conversationId: activeCallRef.current?.conversationId || undefined,
+        }),
       }).catch(() => {});
     },
     []
@@ -1091,6 +1096,78 @@ export default function MessagesWorkspace({
   const handleIncomingInviteRef = useRef(handleIncomingInvite);
   handleIncomingInviteRef.current = handleIncomingInvite;
 
+  const handleCallSignalEvent = useCallback(
+    (action: string, payload: any) => {
+      if (!payload || !payload.callId) return;
+      if (action === "invite") {
+        handleIncomingInviteRef.current(payload);
+        return;
+      }
+
+      if (activeCallRef.current?.callId !== payload.callId) return;
+
+      if (action === "accept") {
+        clearCallTimeout();
+        setActiveCall((prev) => {
+          if (!prev || prev.callId !== payload.callId) return prev;
+          if (prev.status === "tersambung") {
+            return { ...prev, mode: "connected", statusMessage: null };
+          }
+          return {
+            ...prev,
+            status: "menghubungkan",
+            mode: "connected",
+            statusMessage: "Menghubungkan...",
+          };
+        });
+      } else if (action === "reject") {
+        clearCallTimeout();
+        setActiveCall((prev) =>
+          prev && prev.callId === payload.callId
+            ? { ...prev, status: "ditolak", statusMessage: "Panggilan ditolak" }
+            : prev
+        );
+        setTimeout(() => {
+          setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
+        }, 2500);
+      } else if (action === "cancel") {
+        clearCallTimeout();
+        setActiveCall((prev) =>
+          prev && prev.callId === payload.callId
+            ? { ...prev, status: "dibatalkan", statusMessage: "Panggilan dibatalkan oleh pemanggil" }
+            : prev
+        );
+        setTimeout(() => {
+          setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
+        }, 2500);
+      } else if (action === "busy") {
+        clearCallTimeout();
+        setActiveCall((prev) =>
+          prev && prev.callId === payload.callId
+            ? { ...prev, status: "gagal", statusMessage: "Pengguna sedang dalam panggilan lain" }
+            : prev
+        );
+        setTimeout(() => {
+          setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
+        }, 3000);
+      } else if (action === "end") {
+        clearCallTimeout();
+        setActiveCall((prev) =>
+          prev && prev.callId === payload.callId
+            ? { ...prev, status: "berakhir", statusMessage: "Panggilan diakhiri oleh lawan bicara" }
+            : prev
+        );
+        setTimeout(() => {
+          setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
+        }, 2000);
+      }
+    },
+    [clearCallTimeout]
+  );
+
+  const handleCallSignalEventRef = useRef(handleCallSignalEvent);
+  handleCallSignalEventRef.current = handleCallSignalEvent;
+
   /* ─── Realtime Inbox & Periodic Polling ────────────────────────────────── */
   useEffect(() => {
     if (!userId) return;
@@ -1103,7 +1180,7 @@ export default function MessagesWorkspace({
       }
     }, 0);
 
-    // 1. Supabase Broadcast inbox listener (instant ping + live message cache sync)
+    // 1. Supabase Broadcast inbox listener + Postgres Call Signal Dual-Write
     const inboxChannel = supabase
       .channel(`inbox_${userId}`)
       .on("broadcast", { event: "inbox_ping" }, ({ payload }: { payload?: { conversationId?: string; message?: ChatMessage } }) => {
@@ -1151,88 +1228,52 @@ export default function MessagesWorkspace({
         }
       })
       .on("broadcast", { event: "call_invite" }, ({ payload }: { payload: any }) => {
-        handleIncomingInviteRef.current(payload);
+        handleCallSignalEventRef.current("invite", payload);
       })
       .on("broadcast", { event: "call_accept" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current?.callId === payload.callId) {
-          clearCallTimeout();
-          setActiveCall((prev) => {
-            if (!prev || prev.callId !== payload.callId) return prev;
-            if (prev.status === "tersambung") {
-              return { ...prev, mode: "connected", statusMessage: null };
-            }
-            return {
-              ...prev,
-              status: "menghubungkan",
-              mode: "connected",
-              statusMessage: "Menghubungkan...",
-            };
-          });
-        }
+        handleCallSignalEventRef.current("accept", payload);
       })
       .on("broadcast", { event: "call_reject" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current?.callId === payload.callId) {
-          clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === payload.callId
-              ? { ...prev, status: "ditolak", statusMessage: "Panggilan ditolak" }
-              : prev
-          );
-          setTimeout(() => {
-            setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
-          }, 2500);
-        }
+        handleCallSignalEventRef.current("reject", payload);
       })
       .on("broadcast", { event: "call_cancel" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current?.callId === payload.callId) {
-          clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === payload.callId
-              ? { ...prev, status: "dibatalkan", statusMessage: "Panggilan dibatalkan oleh pemanggil" }
-              : prev
-          );
-          setTimeout(() => {
-            setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
-          }, 2500);
-        }
+        handleCallSignalEventRef.current("cancel", payload);
       })
       .on("broadcast", { event: "call_busy" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current?.callId === payload.callId) {
-          clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === payload.callId
-              ? { ...prev, status: "gagal", statusMessage: "Pengguna sedang dalam panggilan lain" }
-              : prev
-          );
-          setTimeout(() => {
-            setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
-          }, 3000);
-        }
+        handleCallSignalEventRef.current("busy", payload);
       })
       .on("broadcast", { event: "call_end" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current?.callId === payload.callId) {
-          clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === payload.callId
-              ? { ...prev, status: "berakhir", statusMessage: "Panggilan diakhiri oleh lawan bicara" }
-              : prev
-          );
-          setTimeout(() => {
-            setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
-          }, 2000);
-        }
+        handleCallSignalEventRef.current("end", payload);
       })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "msg_messages", filter: "message_type=eq.call_signal" },
+        (payload) => {
+          const row = payload.new as { sender_id?: string; body?: string } | null;
+          if (!row?.body || row.sender_id === userId) return;
+          try {
+            const sig = JSON.parse(row.body) as {
+              action?: string;
+              callId?: string;
+              targetUserId?: string;
+              calleeId?: string;
+              callerId?: string;
+            };
+            const isForMe =
+              sig.targetUserId === userId ||
+              sig.calleeId === userId ||
+              sig.callerId === userId;
+            if (!isForMe || !sig.action || !sig.callId) return;
+            handleCallSignalEventRef.current(sig.action, sig);
+          } catch {}
+        }
+      )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "msg_conversations" },
         (payload) => {
-          const row = payload.new as { id?: string; last_message_at?: string } | null;
-          if (row?.id) {
+          const row = payload.new as { id?: string; last_message_at?: string | null } | null;
+          if (row?.id && row.last_message_at) {
             void prefetchConversation(row.id, row.last_message_at);
           }
           void loadConversations();
@@ -1247,7 +1288,7 @@ export default function MessagesWorkspace({
       )
       .subscribe((status) => {
         if (isDisposed) return;
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           if (!retryTimer) {
             retryTimer = setTimeout(() => {
               retryTimer = null;
@@ -1282,34 +1323,72 @@ export default function MessagesWorkspace({
         void loadFriends();
       }
     };
+    const onOnline = () => {
+      if (!isDisposed && !retryTimer) {
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (!isDisposed) {
+            setChannelRetryNonce((n) => n + 1);
+          }
+        }, 400);
+      }
+    };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
 
     return () => {
       isDisposed = true;
       clearCallTimeout();
       if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
       window.clearTimeout(kick);
       window.clearInterval(listTimer);
       void supabase.removeChannel(inboxChannel);
     };
   }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout, channelRetryNonce]);
 
-  /* ─── Incoming Call Server-Backed Mailbox Polling Fallback ────────────── */
+  /* ─── Incoming & Active Call Server-Backed Mailbox Polling Fallback ────── */
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     let inFlight = false;
     let lastCheckAt = 0;
 
+    const mapFoldedStateToAction = (state: string): string | null => {
+      switch (state) {
+        case "accepted":
+          return "accept";
+        case "rejected":
+          return "reject";
+        case "cancelled":
+          return "cancel";
+        case "ended":
+          return "end";
+        case "busy":
+          return "busy";
+        default:
+          return null;
+      }
+    };
+
     const checkIncomingMailbox = async (force = false) => {
       if (cancelled || inFlight) return;
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const isHidden = typeof document !== "undefined" && document.visibilityState !== "visible";
       const now = Date.now();
-      if (!force && now - lastCheckAt < 1500) return;
+      const minInterval = isHidden ? 4500 : 1400;
+      if (!force && now - lastCheckAt < minInterval) return;
+      if (force && isHidden && now - lastCheckAt < 4500) return;
       lastCheckAt = now;
       inFlight = true;
       try {
+        const currentCall = activeCallRef.current;
+        const trackActiveId =
+          currentCall && (currentCall.status === "memanggil" || currentCall.status === "menghubungkan")
+            ? currentCall.callId
+            : "";
+        const qs = trackActiveId ? `?activeCallId=${encodeURIComponent(trackActiveId)}` : "";
+
         const res = await api<{
           incomingCall: {
             callId: string;
@@ -1318,10 +1397,29 @@ export default function MessagesWorkspace({
             conversationId: string;
             callerUser: PublicUser;
           } | null;
-        }>("/api/messages/calls");
+          activeCallEvent?: {
+            callId: string;
+            state: string;
+            actorId: string;
+            roomName?: string;
+          } | null;
+        }>(`/api/messages/calls${qs}`);
         if (cancelled) return;
         if (res.incomingCall) {
-          handleIncomingInviteRef.current(res.incomingCall);
+          handleCallSignalEventRef.current("invite", res.incomingCall);
+        }
+        if (
+          res.activeCallEvent &&
+          res.activeCallEvent.callId &&
+          res.activeCallEvent.actorId !== userId
+        ) {
+          const mappedAction = mapFoldedStateToAction(res.activeCallEvent.state);
+          if (mappedAction) {
+            handleCallSignalEventRef.current(mappedAction, {
+              callId: res.activeCallEvent.callId,
+              roomName: res.activeCallEvent.roomName,
+            });
+          }
         }
       } catch {
         /* abaikan gangguan jaringan sementara */
@@ -1333,7 +1431,7 @@ export default function MessagesWorkspace({
     void checkIncomingMailbox(true);
     const pollTimer = window.setInterval(() => {
       void checkIncomingMailbox(true);
-    }, 3000);
+    }, 2000);
 
     const onWake = () => {
       void checkIncomingMailbox(false);
@@ -1370,10 +1468,11 @@ export default function MessagesWorkspace({
             sender_id: string;
             body: string;
             created_at: string;
-            message_type?: "text" | "shared_ai";
+            message_type?: string;
             is_deleted?: boolean;
           };
-          if (!row || !row.id) return;
+          if (!row || !row.id || row.message_type === "call_signal") return;
+          const msgType: "text" | "shared_ai" = row.message_type === "shared_ai" ? "shared_ai" : "text";
           setMessages((prev) => {
             if (prev.some((m) => m.id === row.id)) return prev;
             const withoutPending = prev.filter((m) => !(m.pending && m.fromMe && m.body === row.body));
@@ -1384,7 +1483,7 @@ export default function MessagesWorkspace({
                 body: row.is_deleted ? "" : row.body,
                 createdAt: row.created_at,
                 fromMe: row.sender_id === userId,
-                messageType: row.message_type ?? "text",
+                messageType: msgType,
                 isDeleted: !!row.is_deleted,
               },
             ];
