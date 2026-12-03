@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 
 import LiveKitCallModal, { type CallStatus } from "./LiveKitCallModal";
-import { createLocalAudioTrack, type LocalAudioTrack } from "livekit-client";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BrainLogo } from "@/components/ui/brain-logo";
@@ -714,7 +713,6 @@ export default function MessagesWorkspace({
     statusMessage?: string | null;
     livekitUrl?: string | null;
     livekitToken?: string | null;
-    preAcquiredAudioTrack?: LocalAudioTrack | null;
   }
 
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
@@ -1961,11 +1959,6 @@ export default function MessagesWorkspace({
   const rejectCall = useCallback(() => {
     const current = activeCallRef.current;
     if (!current) return;
-    if (current.preAcquiredAudioTrack) {
-      try {
-        current.preAcquiredAudioTrack.stop();
-      } catch {}
-    }
     clearCallTimeout();
     sendSignal(current.peerUser.id, "call_reject", { callId: current.callId });
     notifyServerCallSignal("reject", current.peerUser.id, current.callId);
@@ -1976,11 +1969,6 @@ export default function MessagesWorkspace({
     (reason?: string) => {
       const current = activeCallRef.current;
       if (!current) return;
-      if (current.preAcquiredAudioTrack) {
-        try {
-          current.preAcquiredAudioTrack.stop();
-        } catch {}
-      }
       clearCallTimeout();
 
       if (current.status === "memanggil") {
@@ -2016,13 +2004,10 @@ export default function MessagesWorkspace({
   );
 
   const acceptCall = useCallback(
-    async (preAcquiredTrack?: LocalAudioTrack | null) => {
+    async () => {
       warmUpAudio();
       const current = activeCallRef.current;
-      if (!current) {
-        if (preAcquiredTrack) preAcquiredTrack.stop();
-        return;
-      }
+      if (!current) return;
       clearCallTimeout();
       onNavigateToMessagesRef.current?.();
       if (current.conversationId && current.peerUser) {
@@ -2035,7 +2020,6 @@ export default function MessagesWorkspace({
               ...prev,
               status: "menghubungkan",
               statusMessage: "Menghubungkan...",
-              preAcquiredAudioTrack: preAcquiredTrack || prev.preAcquiredAudioTrack,
             }
           : prev
       );
@@ -2074,9 +2058,6 @@ export default function MessagesWorkspace({
             : prev
         );
       } catch (err) {
-        if (preAcquiredTrack) {
-          preAcquiredTrack.stop();
-        }
         setActiveCall((prev) =>
           prev && prev.callId === current.callId
             ? {
@@ -2124,20 +2105,17 @@ export default function MessagesWorkspace({
   );
 
   const startCall = useCallback(
-    async (type: "audio" | "video", preAcquiredTrack?: LocalAudioTrack | null) => {
+    async (type: "audio" | "video") => {
       warmUpAudio();
       if (activeCallRef.current) {
-        if (preAcquiredTrack) preAcquiredTrack.stop();
         showToast("Anda sedang dalam panggilan.");
         return;
       }
       if (!active) {
-        if (preAcquiredTrack) preAcquiredTrack.stop();
         showToast("Pilih percakapan terlebih dahulu.");
         return;
       }
       if (!isActivePeerFriend) {
-        if (preAcquiredTrack) preAcquiredTrack.stop();
         showToast("Hanya teman yang dapat ditelepon.");
         return;
       }
@@ -2157,7 +2135,6 @@ export default function MessagesWorkspace({
         roomName: callerRoomName,
         status: "memanggil",
         statusMessage: "Memanggil...",
-        preAcquiredAudioTrack: preAcquiredTrack || null,
       });
 
       try {
@@ -2228,9 +2205,6 @@ export default function MessagesWorkspace({
           }
         }, 35000);
       } catch (err) {
-        if (preAcquiredTrack) {
-          preAcquiredTrack.stop();
-        }
         setActiveCall((prev) =>
           prev && prev.callId === callId
             ? {
@@ -2773,30 +2747,9 @@ export default function MessagesWorkspace({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={async () => {
+            onClick={() => {
               warmUpAudio();
-              let track: LocalAudioTrack | null = null;
-              let timedOut = false;
-              try {
-                track = await Promise.race([
-                  createLocalAudioTrack({ echoCancellation: true }).then((t) => {
-                    if (timedOut) {
-                      t.stop();
-                      return null;
-                    }
-                    return t;
-                  }),
-                  new Promise<null>((resolve) =>
-                    setTimeout(() => {
-                      timedOut = true;
-                      resolve(null);
-                    }, 1200)
-                  ),
-                ]);
-              } catch (e) {
-                console.warn("Could not pre-acquire audio track:", e);
-              }
-              void startCall("audio", track);
+              void startCall("audio");
             }}
             disabled={!isActivePeerFriend}
             title={isActivePeerFriend ? "Panggilan Suara (Audio Call)" : "Hanya teman yang dapat ditelepon"}
@@ -2809,30 +2762,9 @@ export default function MessagesWorkspace({
           </button>
           <button
             type="button"
-            onClick={async () => {
+            onClick={() => {
               warmUpAudio();
-              let track: LocalAudioTrack | null = null;
-              let timedOut = false;
-              try {
-                track = await Promise.race([
-                  createLocalAudioTrack({ echoCancellation: true }).then((t) => {
-                    if (timedOut) {
-                      t.stop();
-                      return null;
-                    }
-                    return t;
-                  }),
-                  new Promise<null>((resolve) =>
-                    setTimeout(() => {
-                      timedOut = true;
-                      resolve(null);
-                    }, 1200)
-                  ),
-                ]);
-              } catch (e) {
-                console.warn("Could not pre-acquire audio track:", e);
-              }
-              void startCall("video", track);
+              void startCall("video");
             }}
             disabled={!isActivePeerFriend}
             title={isActivePeerFriend ? "Panggilan Video (Video Call)" : "Hanya teman yang dapat ditelepon"}
@@ -3430,7 +3362,6 @@ export default function MessagesWorkspace({
           livekitUrl={activeCall.livekitUrl}
           livekitToken={activeCall.livekitToken}
           roomName={activeCall.roomName}
-          preAcquiredAudioTrack={activeCall.preAcquiredAudioTrack}
           onAcceptCall={acceptCall}
           onRejectCall={rejectCall}
           onEndCall={endCall}
