@@ -38,9 +38,9 @@ function ringRoomName(uid: string): string {
 }
 
 function getLiveKitConfig() {
-  const apiKey = process.env.LIVEKIT_API_KEY || "";
-  const apiSecret = process.env.LIVEKIT_API_SECRET || "";
-  const livekitUrl = process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL || "";
+  const apiKey = (process.env.LIVEKIT_API_KEY || "").trim();
+  const apiSecret = (process.env.LIVEKIT_API_SECRET || "").trim();
+  const livekitUrl = (process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL || "").trim();
   return { apiKey, apiSecret, livekitUrl };
 }
 
@@ -54,8 +54,8 @@ async function broadcastServerSignal(
   event: string,
   payload: Record<string, unknown>
 ): Promise<void> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!supabaseUrl || !serviceKey || !targetUserId) return;
 
   try {
@@ -87,10 +87,69 @@ async function deleteRingRooms(svc: RoomServiceClient, userIds: string[]): Promi
   );
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const userId = await requireUserId();
     const { apiKey, apiSecret, livekitUrl } = getLiveKitConfig();
+    if (req.nextUrl.searchParams.get("health") === "1") {
+      const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+      const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+      const hasUrl = Boolean(livekitUrl);
+      const hasKey = Boolean(apiKey);
+      const hasSecret = Boolean(apiSecret);
+      const hasSupabase = Boolean(supabaseUrl && serviceKey);
+
+      let livekitHost = "";
+      let livekitApiOk = false;
+      let livekitApiError: string | null = null;
+      let tokenValidateStatus: number | null = null;
+
+      if (hasUrl && hasKey && hasSecret) {
+        const httpUrl = livekitUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+        try {
+          livekitHost = new URL(httpUrl).host;
+        } catch {}
+
+        try {
+          const svc = getRoomService(livekitUrl, apiKey, apiSecret);
+          await svc.listRooms(["__health_probe__"]);
+          livekitApiOk = true;
+        } catch (err) {
+          livekitApiError = err instanceof Error ? err.message : String(err);
+        }
+
+        try {
+          const at = new AccessToken(apiKey, apiSecret, {
+            identity: "health_probe_user",
+            name: "Health Probe",
+            ttl: "1m",
+          });
+          at.addGrant({ roomJoin: true, room: "__health_probe__", canPublish: false, canSubscribe: false });
+          const jwt = await at.toJwt();
+          const vRes = await fetch(
+            `${httpUrl}/rtc/validate?access_token=${encodeURIComponent(jwt)}&auto_subscribe=1&sdk=js&version=2.23.0&protocol=15`
+          );
+          tokenValidateStatus = vRes.status;
+        } catch (err) {
+          if (!livekitApiError) {
+            livekitApiError = err instanceof Error ? err.message : String(err);
+          }
+        }
+      }
+
+      return NextResponse.json({
+        ok: Boolean(livekitApiOk && tokenValidateStatus === 200),
+        livekitHost,
+        hasUrl,
+        hasKey,
+        hasSecret,
+        hasSupabase,
+        livekitApiOk,
+        livekitApiError,
+        tokenValidateStatus,
+      });
+    }
+
+    const userId = await requireUserId();
     if (!apiKey || !apiSecret || !livekitUrl) {
       return NextResponse.json({ incomingCall: null });
     }

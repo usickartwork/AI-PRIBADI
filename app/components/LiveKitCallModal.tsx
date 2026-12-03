@@ -601,20 +601,9 @@ export default function LiveKitCallModal({
     }
 
     let isMounted = true;
-    const room = new Room({
-      adaptiveStream: true,
-      dynacast: true,
-      disconnectOnPageLeave: false,
-      stopLocalTrackOnUnpublish: false,
-      audioCaptureDefaults: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-    roomRef.current = room;
+    let isRetrying = false;
 
-    const attachAudioTrack = (track: RemoteTrack) => {
+    const attachAudioTrack = (room: Room, track: RemoteTrack) => {
       track.attachedElements.forEach((el) => {
         el.muted = !isSpeakerOnRef.current;
         el.volume = isSpeakerOnRef.current ? 1.0 : 0;
@@ -666,139 +655,153 @@ export default function LiveKitCallModal({
       attachedAudiosRef.current = attachedAudiosRef.current.filter((el) => !elements.includes(el));
     };
 
+    const createConfiguredRoom = () => {
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        disconnectOnPageLeave: false,
+        stopLocalTrackOnUnpublish: false,
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+
+      room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (!isMounted || room !== activeRoom) return;
+        setAudioPlaybackBlocked(!room.canPlaybackAudio);
+      });
+
+      room.on(RoomEvent.Connected, () => {
+        if (!isMounted || room !== activeRoom) return;
+        if (room.remoteParticipants.size > 0) {
+          setConnectHint(null);
+          onConnectedRef.current?.();
+        }
+      });
+
+      room.on(RoomEvent.ConnectionStateChanged, (state) => {
+        if (!isMounted || room !== activeRoom) return;
+        if (state === ConnectionState.Connected && room.remoteParticipants.size > 0) {
+          setConnectHint(null);
+          onConnectedRef.current?.();
+        }
+      });
+
+      room.on(RoomEvent.ParticipantConnected, () => {
+        if (!isMounted || room !== activeRoom) return;
+        setConnectHint(null);
+        onConnectedRef.current?.();
+      });
+
+      room.on(RoomEvent.TrackPublished, () => {
+        if (!isMounted || room !== activeRoom) return;
+        setConnectHint(null);
+        onConnectedRef.current?.();
+      });
+
+      room.on(RoomEvent.TrackMuted, (pub, participant) => {
+        if (!isMounted || room !== activeRoom || participant.identity === room.localParticipant.identity) return;
+        if (pub.kind === Track.Kind.Video) {
+          setRemoteHasVideo(false);
+        }
+      });
+
+      room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+        if (!isMounted || room !== activeRoom || participant.identity === room.localParticipant.identity) return;
+        if (pub.kind === Track.Kind.Video) {
+          setRemoteHasVideo(true);
+          attachRemoteVideoTrack();
+        }
+      });
+
+      room.on(
+        RoomEvent.TrackSubscribed,
+        (track: RemoteTrack, _pub: RemoteTrackPublication, _participant: RemoteParticipant) => {
+          if (!isMounted || room !== activeRoom) return;
+          setConnectHint(null);
+          onConnectedRef.current?.();
+          if (track.kind === Track.Kind.Audio) {
+            attachAudioTrack(room, track);
+            room.startAudio().catch(() => {});
+            if (isMounted) {
+              setAudioPlaybackBlocked(!room.canPlaybackAudio);
+            }
+          } else if (track.kind === Track.Kind.Video) {
+            setRemoteHasVideo(true);
+            if (remoteVideoRef.current) {
+              track.attach(remoteVideoRef.current);
+              remoteVideoRef.current.play().catch(() => {});
+            }
+          }
+        }
+      );
+
+      room.localParticipant.on(ParticipantEvent.LocalTrackPublished, (pub) => {
+        if (!isMounted || room !== activeRoom) return;
+        if (pub.track?.kind === Track.Kind.Video) {
+          attachLocalCameraTrack();
+        }
+      });
+
+      room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+        if (!isMounted || room !== activeRoom) return;
+        if (track.kind === Track.Kind.Audio) {
+          detachAudioTrack(track);
+        } else if (track.kind === Track.Kind.Video) {
+          setRemoteHasVideo(false);
+          track.detach();
+        }
+      });
+
+      room.on(RoomEvent.Disconnected, () => {
+        if (!isMounted || isRetrying || room !== activeRoom) return;
+        attachedAudiosRef.current.forEach((el) => {
+          try {
+            el.pause();
+            el.srcObject = null;
+            el.remove();
+          } catch {}
+        });
+        attachedAudiosRef.current = [];
+        onEndCallRef.current?.("Koneksi terputus dari room.");
+      });
+
+      return room;
+    };
+
+    let activeRoom = createConfiguredRoom();
+    roomRef.current = activeRoom;
+
     async function connectLiveKit() {
-      let isRetrying = false;
       try {
         setDeviceError(null);
-        setConnectHint(null);
+        setConnectHint("Menghubungkan server...");
 
-        // Pantau status pemutaran audio browser (Autoplay Policy)
-        room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
-          if (!isMounted) return;
-          setAudioPlaybackBlocked(!room.canPlaybackAudio);
-        });
-
-        room.on(RoomEvent.Connected, () => {
-          if (!isMounted) return;
-          setConnectHint(null);
-          if (room.remoteParticipants.size > 0) {
-            onConnectedRef.current?.();
-          }
-        });
-
-        room.on(RoomEvent.ConnectionStateChanged, (state) => {
-          if (!isMounted) return;
-          if (state === ConnectionState.Connected) {
-            setConnectHint(null);
-            if (room.remoteParticipants.size > 0) {
-              onConnectedRef.current?.();
-            }
-          }
-        });
-
-        // Pasang event listener ketika partisipan lain bergabung
-        room.on(RoomEvent.ParticipantConnected, () => {
-          if (!isMounted) return;
-          onConnectedRef.current?.();
-        });
-
-        room.on(RoomEvent.TrackPublished, () => {
-          if (!isMounted) return;
-          onConnectedRef.current?.();
-        });
-
-        room.on(RoomEvent.TrackMuted, (pub, participant) => {
-          if (!isMounted || participant.identity === room.localParticipant.identity) return;
-          if (pub.kind === Track.Kind.Video) {
-            setRemoteHasVideo(false);
-          }
-        });
-
-        room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
-          if (!isMounted || participant.identity === room.localParticipant.identity) return;
-          if (pub.kind === Track.Kind.Video) {
-            setRemoteHasVideo(true);
-            attachRemoteVideoTrack();
-          }
-        });
-
-        // Pasang event listener track remote
-        room.on(
-          RoomEvent.TrackSubscribed,
-          (track: RemoteTrack, _pub: RemoteTrackPublication, _participant: RemoteParticipant) => {
-            if (!isMounted) return;
-            onConnectedRef.current?.();
-            if (track.kind === Track.Kind.Audio) {
-              attachAudioTrack(track);
-              room.startAudio().catch(() => {});
-              if (isMounted) {
-                setAudioPlaybackBlocked(!room.canPlaybackAudio);
-              }
-            } else if (track.kind === Track.Kind.Video) {
-              setRemoteHasVideo(true);
-              if (remoteVideoRef.current) {
-                track.attach(remoteVideoRef.current);
-                remoteVideoRef.current.play().catch(() => {});
-              }
-            }
-          }
-        );
-
-        // Pasang listener jika track lokal berhasil dipublish (termasuk kamera)
-        room.localParticipant.on(ParticipantEvent.LocalTrackPublished, (pub) => {
-          if (!isMounted) return;
-          if (pub.track?.kind === Track.Kind.Video) {
-            attachLocalCameraTrack();
-          }
-        });
-
-        room.on(
-          RoomEvent.TrackUnsubscribed,
-          (track: RemoteTrack) => {
-            if (!isMounted) return;
-            if (track.kind === Track.Kind.Audio) {
-              detachAudioTrack(track);
-            } else if (track.kind === Track.Kind.Video) {
-              setRemoteHasVideo(false);
-              track.detach();
-            }
-          }
-        );
-
-        room.on(RoomEvent.Disconnected, () => {
-          if (!isMounted || isRetrying) return;
-          attachedAudiosRef.current.forEach((el) => {
-            try {
-              el.pause();
-              el.srcObject = null;
-              el.remove();
-            } catch {}
-          });
-          attachedAudiosRef.current = [];
-          onEndCallRef.current?.("Koneksi terputus dari room.");
-        });
-
-        // Hubungkan ke LiveKit Cloud: coba jalur langsung, lalu fallback otomatis ke TURN/TLS relay jika UDP diblokir CGNAT/firewall
+        // Hubungkan ke LiveKit Cloud: coba jalur langsung, lalu fallback otomatis dengan Room baru via TURN/TLS relay
         const connectWithFallback = async () => {
           try {
-            await room.connect(livekitUrl!, livekitToken!, {
+            await activeRoom.connect(livekitUrl!, livekitToken!, {
               autoSubscribe: true,
               peerConnectionTimeout: 8000,
               websocketTimeout: 8000,
             });
           } catch (firstErr) {
             if (!isMounted) throw firstErr;
-            console.warn("[livekit] direct connect failed, retrying via TURN relay:", firstErr);
+            console.warn("[livekit] direct connect failed, creating fresh Room for TURN relay:", firstErr);
             isRetrying = true;
             try {
-              await room.disconnect(true);
+              await activeRoom.disconnect(true);
             } catch {}
             if (!isMounted) throw firstErr;
             setConnectHint("Mencoba jalur cadangan...");
-            await new Promise((r) => setTimeout(r, 400));
-            isRetrying = false;
+            await new Promise((r) => setTimeout(r, 350));
             if (!isMounted) throw firstErr;
-            await room.connect(livekitUrl!, livekitToken!, {
+            activeRoom = createConfiguredRoom();
+            roomRef.current = activeRoom;
+            isRetrying = false;
+            await activeRoom.connect(livekitUrl!, livekitToken!, {
               autoSubscribe: true,
               peerConnectionTimeout: 10000,
               websocketTimeout: 10000,
@@ -809,24 +812,27 @@ export default function LiveKitCallModal({
 
         await connectWithFallback();
         if (isMounted) {
-          setConnectHint(null);
-          if (room.remoteParticipants.size > 0) {
+          if (activeRoom.remoteParticipants.size > 0) {
+            setConnectHint(null);
             onConnectedRef.current?.();
+          } else {
+            setConnectHint("Menunggu lawan bicara...");
           }
-          if (room.canPlaybackAudio) {
+          if (activeRoom.canPlaybackAudio) {
             setAudioPlaybackBlocked(false);
           }
         }
 
         // Cek dan pasang track audio/video dari partisipan yang sudah terhubung di room
-        room.remoteParticipants.forEach((participant) => {
+        activeRoom.remoteParticipants.forEach((participant) => {
           if (isMounted) {
+            setConnectHint(null);
             onConnectedRef.current?.();
           }
           participant.trackPublications.forEach((pub) => {
             if (pub.isSubscribed && pub.track) {
               if (pub.track.kind === Track.Kind.Audio) {
-                attachAudioTrack(pub.track as RemoteTrack);
+                attachAudioTrack(activeRoom, pub.track as RemoteTrack);
               } else if (pub.track.kind === Track.Kind.Video) {
                 setRemoteHasVideo(true);
                 if (remoteVideoRef.current) {
@@ -837,12 +843,12 @@ export default function LiveKitCallModal({
             }
           });
         });
-        room.startAudio().catch(() => {});
+        activeRoom.startAudio().catch(() => {});
 
         // Aktifkan mikrofon
         async function enableMicFallback() {
           try {
-            await room.localParticipant.setMicrophoneEnabled(true, {
+            await activeRoom.localParticipant.setMicrophoneEnabled(true, {
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
@@ -851,7 +857,7 @@ export default function LiveKitCallModal({
           } catch (micErr: any) {
             console.warn("[livekit] primary mic options failed, trying plain setMicrophoneEnabled(true):", micErr);
             try {
-              await room.localParticipant.setMicrophoneEnabled(true);
+              await activeRoom.localParticipant.setMicrophoneEnabled(true);
               setIsMicMuted(false);
             } catch (fallbackErr: any) {
               console.error("[livekit] mic fallback failed:", fallbackErr);
@@ -868,7 +874,7 @@ export default function LiveKitCallModal({
           trackToPublish.mediaStreamTrack.readyState === "live"
         ) {
           try {
-            await room.localParticipant.publishTrack(trackToPublish);
+            await activeRoom.localParticipant.publishTrack(trackToPublish);
             setIsMicMuted(false);
           } catch (pubErr) {
             console.warn("[livekit] publish pre-acquired track failed, falling back to setMicrophoneEnabled:", pubErr);
@@ -881,7 +887,7 @@ export default function LiveKitCallModal({
         // Aktifkan kamera jika ini adalah Video Call
         if (callType === "video") {
           try {
-            await room.localParticipant.setCameraEnabled(true);
+            await activeRoom.localParticipant.setCameraEnabled(true);
             setIsCameraOff(false);
             attachLocalCameraTrack();
           } catch (camErr: any) {
@@ -923,13 +929,13 @@ export default function LiveKitCallModal({
         } catch {}
       }
       try {
-        room.localParticipant?.trackPublications.forEach((pub) => {
+        activeRoom.localParticipant?.trackPublications.forEach((pub) => {
           if (pub.track) {
             pub.track.stop();
             pub.track.detach();
           }
         });
-        room.disconnect();
+        activeRoom.disconnect();
       } catch {}
       roomRef.current = null;
     };
@@ -1445,7 +1451,7 @@ export default function LiveKitCallModal({
                       ? "Panggilan video masuk..."
                       : "Memanggil..."
                     : callStatus === "menghubungkan"
-                    ? "Menghubungkan..."
+                    ? displayStatus
                     : "Kamera lawan bicara dinonaktifkan"}
                 </p>
                 <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white">{peerUser.name}</h3>

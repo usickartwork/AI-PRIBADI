@@ -1324,21 +1324,6 @@ export default function MessagesWorkspace({
         if (cancelled) return;
         if (res.incomingCall) {
           handleIncomingInviteRef.current(res.incomingCall);
-        } else if (
-          activeCallRef.current?.mode === "incoming" &&
-          activeCallRef.current?.status === "memanggil" &&
-          Date.now() - incomingReceivedAtRef.current > 4000
-        ) {
-          const staleCallId = activeCallRef.current.callId;
-          clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === staleCallId
-              ? { ...prev, status: "dibatalkan", statusMessage: "Panggilan dibatalkan oleh pemanggil" }
-              : prev
-          );
-          setTimeout(() => {
-            setActiveCall((prev) => (prev?.callId === staleCallId ? null : prev));
-          }, 2000);
         }
       } catch {
         /* abaikan gangguan jaringan sementara */
@@ -1364,7 +1349,7 @@ export default function MessagesWorkspace({
       window.removeEventListener("focus", onWake);
       document.removeEventListener("visibilitychange", onWake);
     };
-  }, [userId, clearCallTimeout]);
+  }, [userId]);
 
   /* ─── Active Chat Realtime (postgres_changes + Broadcast + Polling) ─── */
   useEffect(() => {
