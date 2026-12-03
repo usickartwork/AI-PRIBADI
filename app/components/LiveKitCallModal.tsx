@@ -8,6 +8,7 @@ const MeshDriftBackground = dynamic(
   { ssr: false }
 );
 import {
+  ConnectionState,
   Room,
   RoomEvent,
   Track,
@@ -72,6 +73,7 @@ interface LiveKitCallModalProps {
   onRejectCall?: () => void;
   onEndCall?: (reason?: string) => void;
   onConnected?: () => void;
+  onConnectionFailed?: (reason?: string) => void;
 }
 
 function formatDuration(totalSeconds: number): string {
@@ -212,6 +214,7 @@ export default function LiveKitCallModal({
   onRejectCall,
   onEndCall,
   onConnected,
+  onConnectionFailed,
 }: LiveKitCallModalProps) {
   const [mounted, setMounted] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -471,6 +474,10 @@ export default function LiveKitCallModal({
   onConnectedRef.current = onConnected;
   const onEndCallRef = useRef(onEndCall);
   onEndCallRef.current = onEndCall;
+  const onConnectionFailedRef = useRef(onConnectionFailed);
+  onConnectionFailedRef.current = onConnectionFailed;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   // Inisialisasi tone player ref
   if (!tonePlayerRef.current) {
@@ -664,6 +671,26 @@ export default function LiveKitCallModal({
           onConnectedRef.current?.();
         });
 
+        room.on(RoomEvent.TrackPublished, () => {
+          if (!isMounted) return;
+          onConnectedRef.current?.();
+        });
+
+        room.on(RoomEvent.TrackMuted, (pub, participant) => {
+          if (!isMounted || participant.identity === room.localParticipant.identity) return;
+          if (pub.kind === Track.Kind.Video) {
+            setRemoteHasVideo(false);
+          }
+        });
+
+        room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+          if (!isMounted || participant.identity === room.localParticipant.identity) return;
+          if (pub.kind === Track.Kind.Video) {
+            setRemoteHasVideo(true);
+            attachRemoteVideoTrack();
+          }
+        });
+
         // Pasang event listener track remote
         room.on(
           RoomEvent.TrackSubscribed,
@@ -720,10 +747,18 @@ export default function LiveKitCallModal({
           onEndCallRef.current?.("Koneksi terputus dari room.");
         });
 
-        // Hubungkan ke LiveKit Cloud
-        await room.connect(livekitUrl!, livekitToken!);
+        // Hubungkan ke LiveKit Cloud (dengan 1x retry otomatis jika percobaan pertama gagal sementara)
+        try {
+          await room.connect(livekitUrl!, livekitToken!);
+        } catch (firstErr) {
+          if (!isMounted) throw firstErr;
+          console.warn("[livekit] first connect attempt failed, retrying once:", firstErr);
+          await new Promise((r) => setTimeout(r, 800));
+          if (!isMounted) throw firstErr;
+          await room.connect(livekitUrl!, livekitToken!);
+        }
         if (isMounted) {
-          if (room.remoteParticipants.size > 0 || mode === "connected") {
+          if (room.remoteParticipants.size > 0 || modeRef.current === "connected") {
             onConnectedRef.current?.();
           }
           if (room.canPlaybackAudio) {
@@ -805,7 +840,9 @@ export default function LiveKitCallModal({
       } catch (connErr: any) {
         console.error("[livekit] connection error:", connErr);
         if (isMounted) {
-          setDeviceError(connErr?.message || "Gagal menyambung ke server panggilan.");
+          const msg = connErr?.message || "Gagal menyambung ke server panggilan.";
+          setDeviceError(msg);
+          onConnectionFailedRef.current?.(msg);
         }
       }
     }
@@ -845,6 +882,19 @@ export default function LiveKitCallModal({
       roomRef.current = null;
     };
   }, [isOpen, livekitUrl, livekitToken, isTerminal, callType]);
+
+  // Sinkronisasi paksa jika room sudah terhubung namun status masih tertinggal di "menghubungkan"
+  useEffect(() => {
+    if (!isOpen || callStatus !== "menghubungkan") return;
+    const room = roomRef.current;
+    if (
+      room &&
+      room.state === ConnectionState.Connected &&
+      (room.remoteParticipants.size > 0 || mode === "connected")
+    ) {
+      onConnectedRef.current?.();
+    }
+  }, [isOpen, callStatus, mode]);
 
   // Toggle Mute Mikrofon
   const handleToggleMic = useCallback(async () => {
@@ -1343,6 +1393,12 @@ export default function LiveKitCallModal({
                     : "Kamera lawan bicara dinonaktifkan"}
                 </p>
                 <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white">{peerUser.name}</h3>
+                {deviceError && (
+                  <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                    <AlertCircle size={14} className="shrink-0" />
+                    <span>{deviceError}</span>
+                  </p>
+                )}
               </div>
             </div>
           )}

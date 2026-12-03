@@ -976,18 +976,29 @@ export default function MessagesWorkspace({
     }
   }, []);
 
-  const sendSignal = useCallback((targetUserId: string, event: string, payload: unknown) => {
-    try {
-      const ch = supabase.channel(`inbox_${targetUserId}`);
-      void ch.send({
-        type: "broadcast",
-        event,
-        payload,
-      });
-    } catch (err) {
-      console.error("Failed to send call signal", err);
-    }
-  }, []);
+  const sendSignal = useCallback(
+    (targetUserId: string, event: string, payload: unknown) => {
+      try {
+        const ch = supabase.channel(`inbox_${targetUserId}`);
+        const sendPromise =
+          typeof (ch as unknown as { httpSend?: (ev: string, p: unknown) => Promise<unknown> }).httpSend === "function"
+            ? (ch as unknown as { httpSend: (ev: string, p: unknown) => Promise<unknown> }).httpSend(event, payload)
+            : ch.send({ type: "broadcast", event, payload });
+        void Promise.resolve(sendPromise)
+          .catch((err) => {
+            console.error("Failed to send call signal", err);
+          })
+          .finally(() => {
+            if (targetUserId !== userId) {
+              void supabase.removeChannel(ch);
+            }
+          });
+      } catch (err) {
+        console.error("Failed to send call signal", err);
+      }
+    },
+    [userId]
+  );
 
   /* ─── Realtime Inbox & Periodic Polling ────────────────────────────────── */
   useEffect(() => {
@@ -1109,16 +1120,18 @@ export default function MessagesWorkspace({
         if (!payload || !payload.callId) return;
         if (activeCallRef.current?.callId === payload.callId) {
           clearCallTimeout();
-          setActiveCall((prev) =>
-            prev && prev.callId === payload.callId
-              ? {
-                  ...prev,
-                  status: "menghubungkan",
-                  mode: "connected",
-                  statusMessage: "Menghubungkan...",
-                }
-              : prev
-          );
+          setActiveCall((prev) => {
+            if (!prev || prev.callId !== payload.callId) return prev;
+            if (prev.status === "tersambung") {
+              return { ...prev, mode: "connected", statusMessage: null };
+            }
+            return {
+              ...prev,
+              status: "menghubungkan",
+              mode: "connected",
+              statusMessage: "Menghubungkan...",
+            };
+          });
         }
       })
       .on("broadcast", { event: "call_reject" }, ({ payload }: { payload: any }) => {
@@ -1932,6 +1945,8 @@ export default function MessagesWorkspace({
           }),
         });
 
+        sendSignal(current.peerUser.id, "call_accept", { callId: current.callId });
+
         setActiveCall((prev) =>
           prev && prev.callId === current.callId
             ? {
@@ -1939,13 +1954,12 @@ export default function MessagesWorkspace({
                 livekitUrl: data.livekitUrl,
                 livekitToken: data.token,
                 roomName: data.roomName,
-                status: "menghubungkan",
+                status: prev.status === "tersambung" ? "tersambung" : "menghubungkan",
+                statusMessage: prev.status === "tersambung" ? null : "Menghubungkan...",
                 mode: "connected",
               }
             : prev
         );
-
-        sendSignal(current.peerUser.id, "call_accept", { callId: current.callId });
       } catch (err) {
         if (preAcquiredTrack) {
           preAcquiredTrack.stop();
@@ -1969,9 +1983,31 @@ export default function MessagesWorkspace({
 
   const handleCallConnected = useCallback(() => {
     setActiveCall((prev) =>
-      prev ? { ...prev, status: "tersambung", statusMessage: null } : null
+      prev ? { ...prev, status: "tersambung", mode: "connected", statusMessage: null } : null
     );
   }, []);
+
+  const handleCallFailed = useCallback(
+    (reason?: string) => {
+      const current = activeCallRef.current;
+      if (!current) return;
+      clearCallTimeout();
+      sendSignal(current.peerUser.id, "call_end", { callId: current.callId });
+      setActiveCall((prev) =>
+        prev && prev.callId === current.callId
+          ? {
+              ...prev,
+              status: "gagal",
+              statusMessage: reason || "Gagal menyambung ke server panggilan.",
+            }
+          : prev
+      );
+      setTimeout(() => {
+        setActiveCall((prev) => (prev?.callId === current.callId ? null : prev));
+      }, 3500);
+    },
+    [clearCallTimeout, sendSignal]
+  );
 
   const startCall = useCallback(
     async (type: "audio" | "video", preAcquiredTrack?: LocalAudioTrack | null) => {
@@ -3249,6 +3285,7 @@ export default function MessagesWorkspace({
           onRejectCall={rejectCall}
           onEndCall={endCall}
           onConnected={handleCallConnected}
+          onConnectionFailed={handleCallFailed}
         />
       )}
     </div>
