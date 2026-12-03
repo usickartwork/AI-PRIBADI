@@ -721,6 +721,9 @@ export default function MessagesWorkspace({
   const activeCallRef = useRef<ActiveCallState | null>(null);
   activeCallRef.current = activeCall;
   const callTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const seenCallIdsRef = useRef<Set<string>>(new Set());
+  const incomingReceivedAtRef = useRef<number>(0);
+  const [channelRetryNonce, setChannelRetryNonce] = useState(0);
 
   const activeRef = useRef<typeof active>(null);
   const isVisibleRef = useRef(Boolean(isVisible));
@@ -1000,9 +1003,95 @@ export default function MessagesWorkspace({
     [userId]
   );
 
+  const notifyServerCallSignal = useCallback(
+    (action: "cancel" | "reject" | "end" | "busy", peerId: string, callId: string) => {
+      if (!peerId || !callId) return;
+      void api("/api/messages/calls", {
+        method: "POST",
+        body: JSON.stringify({ action, peerId, callId }),
+      }).catch(() => {});
+    },
+    []
+  );
+
+  const handleIncomingInvite = useCallback(
+    (payload: any) => {
+      if (!payload || !payload.callId || !payload.callerUser?.id) return;
+      if (activeCallRef.current?.callId === payload.callId) return;
+      if (seenCallIdsRef.current.has(payload.callId)) return;
+
+      if (activeCallRef.current) {
+        sendSignal(payload.callerUser.id, "call_busy", { callId: payload.callId });
+        notifyServerCallSignal("busy", payload.callerUser.id, payload.callId);
+        return;
+      }
+
+      seenCallIdsRef.current.add(payload.callId);
+      if (seenCallIdsRef.current.size > 50) {
+        const first = seenCallIdsRef.current.values().next().value;
+        if (first) seenCallIdsRef.current.delete(first);
+      }
+      incomingReceivedAtRef.current = Date.now();
+
+      clearCallTimeout();
+      setActiveCall({
+        callId: payload.callId,
+        callType: payload.callType === "video" ? "video" : "audio",
+        mode: "incoming",
+        peerUser: {
+          id: payload.callerUser.id,
+          name: payload.callerUser.name || "Teman",
+          username: payload.callerUser.username || null,
+          avatarUrl: payload.callerUser.avatarUrl || payload.callerUser.avatar_url || null,
+        },
+        conversationId: payload.conversationId || "",
+        roomName: payload.roomName,
+        status: "memanggil",
+        statusMessage: "Panggilan masuk...",
+      });
+
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try {
+          const isVid = payload.callType === "video";
+          const notifTitle = isVid ? "📹 Panggilan Video Masuk" : "📞 Panggilan Suara Masuk";
+          const callerName = payload.callerUser?.name || "Teman";
+          const notifBody = `${callerName} memanggil Anda di Usick One...`;
+          const notif = new Notification(notifTitle, {
+            body: notifBody,
+            icon: payload.callerUser?.avatarUrl || payload.callerUser?.avatar_url || "/apple-icon.png?v=6",
+            tag: `call_${payload.callId}`,
+            requireInteraction: true,
+          });
+          notif.onclick = () => {
+            window.focus();
+            onNavigateToMessages?.();
+            notif.close();
+          };
+        } catch (notifErr) {
+          console.warn("[call notification] error:", notifErr);
+        }
+      }
+
+      callTimeoutRef.current = setTimeout(() => {
+        if (activeCallRef.current?.callId === payload.callId && activeCallRef.current?.status === "memanggil") {
+          setActiveCall((prev) =>
+            prev && prev.callId === payload.callId
+              ? { ...prev, status: "tidak_terjawab", statusMessage: "Panggilan tidak terjawab" }
+              : prev
+          );
+          setTimeout(() => {
+            setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
+          }, 3000);
+        }
+      }, 35000);
+    },
+    [clearCallTimeout, sendSignal, notifyServerCallSignal, onNavigateToMessages]
+  );
+
   /* ─── Realtime Inbox & Periodic Polling ────────────────────────────────── */
   useEffect(() => {
     if (!userId) return;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const kick = window.setTimeout(() => {
       void loadConversations();
       if (isVisibleRef.current) {
@@ -1058,63 +1147,7 @@ export default function MessagesWorkspace({
         }
       })
       .on("broadcast", { event: "call_invite" }, ({ payload }: { payload: any }) => {
-        if (!payload || !payload.callId) return;
-        if (activeCallRef.current) {
-          sendSignal(payload.callerUser.id, "call_busy", { callId: payload.callId });
-          return;
-        }
-        clearCallTimeout();
-        setActiveCall({
-          callId: payload.callId,
-          callType: payload.callType || "audio",
-          mode: "incoming",
-          peerUser: {
-            id: payload.callerUser.id,
-            name: payload.callerUser.name || "Teman",
-            username: payload.callerUser.username || null,
-            avatarUrl: payload.callerUser.avatarUrl || payload.callerUser.avatar_url || null,
-          },
-          conversationId: payload.conversationId,
-          roomName: payload.roomName,
-          status: "memanggil",
-          statusMessage: "Panggilan masuk...",
-        });
-
-        // Tampilkan Desktop Browser Notification jika diizinkan
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-          try {
-            const isVid = payload.callType === "video";
-            const notifTitle = isVid ? "📹 Panggilan Video Masuk" : "📞 Panggilan Suara Masuk";
-            const callerName = payload.callerUser?.name || "Teman";
-            const notifBody = `${callerName} memanggil Anda di Usick One...`;
-            const notif = new Notification(notifTitle, {
-              body: notifBody,
-              icon: payload.callerUser?.avatarUrl || payload.callerUser?.avatar_url || "/apple-icon.png?v=6",
-              tag: `call_${payload.callId}`,
-              requireInteraction: true,
-            });
-            notif.onclick = () => {
-              window.focus();
-              onNavigateToMessages?.();
-              notif.close();
-            };
-          } catch (notifErr) {
-            console.warn("[call notification] error:", notifErr);
-          }
-        }
-
-        callTimeoutRef.current = setTimeout(() => {
-          if (activeCallRef.current?.callId === payload.callId && activeCallRef.current?.status === "memanggil") {
-            setActiveCall((prev) =>
-              prev && prev.callId === payload.callId
-                ? { ...prev, status: "tidak_terjawab", statusMessage: "Panggilan tidak terjawab" }
-                : prev
-            );
-            setTimeout(() => {
-              setActiveCall((prev) => (prev?.callId === payload.callId ? null : prev));
-            }, 3000);
-          }
-        }, 35000);
+        handleIncomingInvite(payload);
       })
       .on("broadcast", { event: "call_accept" }, ({ payload }: { payload: any }) => {
         if (!payload || !payload.callId) return;
@@ -1208,7 +1241,16 @@ export default function MessagesWorkspace({
           void loadFriends();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          if (!retryTimer) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              setChannelRetryNonce((n) => n + 1);
+            }, 3000);
+          }
+        }
+      });
 
     // 2. Fallback polling: 5s when Messages tab is visible; 30s lightweight unread sync when hidden
     let hiddenTick = 0;
@@ -1237,12 +1279,78 @@ export default function MessagesWorkspace({
 
     return () => {
       clearCallTimeout();
+      if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener("focus", onFocus);
       window.clearTimeout(kick);
       window.clearInterval(listTimer);
       void supabase.removeChannel(inboxChannel);
     };
-  }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout]);
+  }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout, handleIncomingInvite, channelRetryNonce]);
+
+  /* ─── Incoming Call Server-Backed Mailbox Polling Fallback ────────────── */
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const checkIncomingMailbox = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const res = await api<{
+          incomingCall: {
+            callId: string;
+            callType: "audio" | "video";
+            roomName: string;
+            conversationId: string;
+            callerUser: PublicUser;
+          } | null;
+        }>("/api/messages/calls");
+        if (cancelled) return;
+        if (res.incomingCall) {
+          handleIncomingInvite(res.incomingCall);
+        } else if (
+          activeCallRef.current?.mode === "incoming" &&
+          activeCallRef.current?.status === "memanggil" &&
+          Date.now() - incomingReceivedAtRef.current > 4000
+        ) {
+          const staleCallId = activeCallRef.current.callId;
+          clearCallTimeout();
+          setActiveCall((prev) =>
+            prev && prev.callId === staleCallId
+              ? { ...prev, status: "dibatalkan", statusMessage: "Panggilan dibatalkan oleh pemanggil" }
+              : prev
+          );
+          setTimeout(() => {
+            setActiveCall((prev) => (prev?.callId === staleCallId ? null : prev));
+          }, 2000);
+        }
+      } catch {
+        /* abaikan gangguan jaringan sementara */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void checkIncomingMailbox();
+    const pollTimer = window.setInterval(() => {
+      void checkIncomingMailbox();
+    }, 2500);
+
+    const onWake = () => {
+      void checkIncomingMailbox();
+    };
+    window.addEventListener("focus", onWake);
+    document.addEventListener("visibilitychange", onWake);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollTimer);
+      window.removeEventListener("focus", onWake);
+      document.removeEventListener("visibilitychange", onWake);
+    };
+  }, [userId, handleIncomingInvite, clearCallTimeout]);
 
   /* ─── Active Chat Realtime (postgres_changes + Broadcast + Polling) ─── */
   useEffect(() => {
@@ -1861,8 +1969,9 @@ export default function MessagesWorkspace({
     }
     clearCallTimeout();
     sendSignal(current.peerUser.id, "call_reject", { callId: current.callId });
+    notifyServerCallSignal("reject", current.peerUser.id, current.callId);
     setActiveCall(null);
-  }, [clearCallTimeout, sendSignal]);
+  }, [clearCallTimeout, sendSignal, notifyServerCallSignal]);
 
   const endCall = useCallback(
     (reason?: string) => {
@@ -1878,6 +1987,7 @@ export default function MessagesWorkspace({
       if (current.status === "memanggil") {
         if (current.mode === "outgoing") {
           sendSignal(current.peerUser.id, "call_cancel", { callId: current.callId });
+          notifyServerCallSignal("cancel", current.peerUser.id, current.callId);
           setActiveCall((prev) =>
             prev && prev.callId === current.callId
               ? { ...prev, status: "dibatalkan", statusMessage: "Panggilan dibatalkan" }
@@ -1885,11 +1995,13 @@ export default function MessagesWorkspace({
           );
         } else {
           sendSignal(current.peerUser.id, "call_reject", { callId: current.callId });
+          notifyServerCallSignal("reject", current.peerUser.id, current.callId);
           setActiveCall(null);
           return;
         }
       } else {
         sendSignal(current.peerUser.id, "call_end", { callId: current.callId });
+        notifyServerCallSignal("end", current.peerUser.id, current.callId);
         setActiveCall((prev) =>
           prev && prev.callId === current.callId
             ? { ...prev, status: "berakhir", statusMessage: reason || "Panggilan berakhir" }
@@ -1901,7 +2013,7 @@ export default function MessagesWorkspace({
         setActiveCall((prev) => (prev?.callId === current.callId ? null : prev));
       }, 1500);
     },
-    [clearCallTimeout, sendSignal]
+    [clearCallTimeout, sendSignal, notifyServerCallSignal]
   );
 
   const acceptCall = useCallback(
@@ -1938,6 +2050,8 @@ export default function MessagesWorkspace({
         }>("/api/messages/calls", {
           method: "POST",
           body: JSON.stringify({
+            action: "accept",
+            callId: current.callId,
             peerId: current.peerUser.id,
             conversationId: current.conversationId,
             callType: current.callType,
@@ -1993,6 +2107,7 @@ export default function MessagesWorkspace({
       if (!current) return;
       clearCallTimeout();
       sendSignal(current.peerUser.id, "call_end", { callId: current.callId });
+      notifyServerCallSignal("end", current.peerUser.id, current.callId);
       setActiveCall((prev) =>
         prev && prev.callId === current.callId
           ? {
@@ -2006,7 +2121,7 @@ export default function MessagesWorkspace({
         setActiveCall((prev) => (prev?.callId === current.callId ? null : prev));
       }, 3500);
     },
-    [clearCallTimeout, sendSignal]
+    [clearCallTimeout, sendSignal, notifyServerCallSignal]
   );
 
   const startCall = useCallback(
@@ -2031,6 +2146,7 @@ export default function MessagesWorkspace({
       const callId = `call_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const cleanPair = [userId, active.peer.id].sort().join("_");
       const callerRoomName = `call_${cleanPair}_${Date.now()}`;
+      seenCallIdsRef.current.add(callId);
       clearCallTimeout();
 
       setActiveCall({
@@ -2046,6 +2162,7 @@ export default function MessagesWorkspace({
       });
 
       try {
+        const callerAvatar = userAvatarUrl || clerkUser?.imageUrl || null;
         const data = await api<{
           token: string;
           livekitUrl: string;
@@ -2054,10 +2171,13 @@ export default function MessagesWorkspace({
         }>("/api/messages/calls", {
           method: "POST",
           body: JSON.stringify({
+            action: "invite",
+            callId,
             peerId: active.peer.id,
             conversationId: active.id,
             callType: type,
             roomName: callerRoomName,
+            callerUser: { avatarUrl: callerAvatar },
           }),
         });
 
@@ -2085,7 +2205,7 @@ export default function MessagesWorkspace({
             id: userId,
             name: callerName,
             username: clerkUser?.username || null,
-            avatarUrl: userAvatarUrl || clerkUser?.imageUrl || null,
+            avatarUrl: callerAvatar,
           },
           conversationId: active.id,
           roomName: data.roomName,
@@ -2097,6 +2217,7 @@ export default function MessagesWorkspace({
             activeCallRef.current?.status === "memanggil"
           ) {
             sendSignal(active.peer.id, "call_cancel", { callId });
+            notifyServerCallSignal("cancel", active.peer.id, callId);
             setActiveCall((prev) =>
               prev && prev.callId === callId
                 ? { ...prev, status: "tidak_terjawab", statusMessage: "Tidak ada jawaban" }
@@ -2125,7 +2246,7 @@ export default function MessagesWorkspace({
         }, 3000);
       }
     },
-    [active, isActivePeerFriend, clearCallTimeout, sendSignal, clerkUser, userId, userAvatarUrl, showToast]
+    [active, isActivePeerFriend, clearCallTimeout, sendSignal, notifyServerCallSignal, clerkUser, userId, userAvatarUrl, showToast]
   );
 
   /* ─── Style tokens (selaras tema One Mind, transparan ke background web) ─── */
@@ -2656,8 +2777,23 @@ export default function MessagesWorkspace({
             onClick={async () => {
               warmUpAudio();
               let track: LocalAudioTrack | null = null;
+              let timedOut = false;
               try {
-                track = await createLocalAudioTrack({ echoCancellation: true });
+                track = await Promise.race([
+                  createLocalAudioTrack({ echoCancellation: true }).then((t) => {
+                    if (timedOut) {
+                      t.stop();
+                      return null;
+                    }
+                    return t;
+                  }),
+                  new Promise<null>((resolve) =>
+                    setTimeout(() => {
+                      timedOut = true;
+                      resolve(null);
+                    }, 1200)
+                  ),
+                ]);
               } catch (e) {
                 console.warn("Could not pre-acquire audio track:", e);
               }
@@ -2677,8 +2813,23 @@ export default function MessagesWorkspace({
             onClick={async () => {
               warmUpAudio();
               let track: LocalAudioTrack | null = null;
+              let timedOut = false;
               try {
-                track = await createLocalAudioTrack({ echoCancellation: true });
+                track = await Promise.race([
+                  createLocalAudioTrack({ echoCancellation: true }).then((t) => {
+                    if (timedOut) {
+                      t.stop();
+                      return null;
+                    }
+                    return t;
+                  }),
+                  new Promise<null>((resolve) =>
+                    setTimeout(() => {
+                      timedOut = true;
+                      resolve(null);
+                    }, 1200)
+                  ),
+                ]);
               } catch (e) {
                 console.warn("Could not pre-acquire audio track:", e);
               }

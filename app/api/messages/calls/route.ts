@@ -11,15 +11,156 @@ import {
   errorResponse,
   MsgError,
   isValidUserId,
-  pairKey,
 } from "@/lib/messagesServer";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
+
+const RING_TTL_MS = 40_000;
+
+type RingMetadata = {
+  callId: string;
+  callType: "audio" | "video";
+  roomName: string;
+  conversationId: string;
+  callerId: string;
+  calleeId: string;
+  callerUser: {
+    id: string;
+    name: string;
+    username: string | null;
+    avatarUrl: string | null;
+  };
+  status: "ringing";
+  createdAt: number;
+};
+
+function ringRoomName(uid: string): string {
+  return `call_ring_${uid}`;
+}
+
+function getLiveKitConfig() {
+  const apiKey = process.env.LIVEKIT_API_KEY || "";
+  const apiSecret = process.env.LIVEKIT_API_SECRET || "";
+  const livekitUrl = process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL || "";
+  return { apiKey, apiSecret, livekitUrl };
+}
+
+function getRoomService(livekitUrl: string, apiKey: string, apiSecret: string) {
+  const httpUrl = livekitUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+  return new RoomServiceClient(httpUrl, apiKey, apiSecret);
+}
+
+async function broadcastServerSignal(
+  targetUserId: string,
+  event: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey || !targetUserId) return;
+
+  try {
+    await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            topic: `inbox_${targetUserId}`,
+            event,
+            payload,
+          },
+        ],
+      }),
+    });
+  } catch (err) {
+    console.warn("[messages/calls] server broadcast error:", err);
+  }
+}
+
+async function deleteRingRooms(svc: RoomServiceClient, userIds: string[]): Promise<void> {
+  await Promise.allSettled(
+    userIds.filter(Boolean).map((id) => svc.deleteRoom(ringRoomName(id)).catch(() => {}))
+  );
+}
+
+export async function GET() {
+  try {
+    const userId = await requireUserId();
+    const { apiKey, apiSecret, livekitUrl } = getLiveKitConfig();
+    if (!apiKey || !apiSecret || !livekitUrl) {
+      return NextResponse.json({ incomingCall: null });
+    }
+
+    const svc = getRoomService(livekitUrl, apiKey, apiSecret);
+    const targetRoom = ringRoomName(userId);
+    const rooms = await svc.listRooms([targetRoom]).catch(() => []);
+    const room = rooms.find((r) => r.name === targetRoom);
+    if (!room || !room.metadata) {
+      return NextResponse.json({ incomingCall: null });
+    }
+
+    let meta: Partial<RingMetadata> | null = null;
+    try {
+      meta = JSON.parse(room.metadata) as Partial<RingMetadata>;
+    } catch {
+      meta = null;
+    }
+
+    const isFresh =
+      Boolean(meta) &&
+      meta?.status === "ringing" &&
+      meta?.calleeId === userId &&
+      Boolean(meta?.callId) &&
+      Boolean(meta?.roomName) &&
+      Boolean(meta?.callerUser?.id) &&
+      Date.now() - Number(meta?.createdAt || 0) < RING_TTL_MS;
+
+    if (!isFresh || !meta) {
+      await svc.deleteRoom(targetRoom).catch(() => {});
+      return NextResponse.json({ incomingCall: null });
+    }
+
+    return NextResponse.json({
+      incomingCall: {
+        callId: meta.callId,
+        callType: meta.callType === "video" ? "video" : "audio",
+        roomName: meta.roomName,
+        conversationId: meta.conversationId || "",
+        callerUser: meta.callerUser,
+        createdAt: meta.createdAt,
+      },
+    });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
     const userId = await requireUserId();
     const body = await req.json().catch(() => ({}));
-    const { action, peerId, conversationId, callType, roomName: reqRoomName } = body;
+    const { action, callId, peerId, conversationId, callType, roomName: reqRoomName, callerUser } = body;
+
+    const { apiKey, apiSecret, livekitUrl } = getLiveKitConfig();
+
+    // Sinyal status panggilan lewat server (cancel / reject / end / busy)
+    if (action === "cancel" || action === "reject" || action === "end" || action === "busy") {
+      if (!peerId || !isValidUserId(peerId)) {
+        throw new MsgError("User ID lawan bicara tidak valid.", 400);
+      }
+
+      const svc = apiKey && apiSecret && livekitUrl ? getRoomService(livekitUrl, apiKey, apiSecret) : null;
+      await Promise.allSettled([
+        svc ? deleteRingRooms(svc, [userId, peerId]) : Promise.resolve(),
+        callId ? broadcastServerSignal(peerId, `call_${action}`, { callId }) : Promise.resolve(),
+      ]);
+
+      return NextResponse.json({ success: true });
+    }
 
     if (!peerId || !isValidUserId(peerId)) {
       throw new MsgError("User ID lawan bicara tidak valid.", 400);
@@ -46,10 +187,6 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Kredensial LiveKit Cloud
-    const apiKey = process.env.LIVEKIT_API_KEY;
-    const apiSecret = process.env.LIVEKIT_API_SECRET;
-    const livekitUrl = process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL || "";
-
     if (!apiKey || !apiSecret || !livekitUrl) {
       return NextResponse.json(
         {
@@ -71,11 +208,15 @@ export async function POST(req: NextRequest) {
       roomName = `call_${cleanPair}_${Date.now()}`;
     }
 
-    // 4. Ambil profil publik pengguna untuk metadata token
+    // 4. Ambil profil publik pengguna untuk metadata token & info pemanggil
     const userMap = await getPublicUsers([userId]);
     const selfUser = userMap.get(userId);
     const selfName = selfUser?.name || "Pengguna One Mind";
-    const selfAvatar = selfUser?.avatarUrl || "";
+    const selfAvatar =
+      (callerUser && typeof callerUser.avatarUrl === "string" && callerUser.avatarUrl) ||
+      selfUser?.avatarUrl ||
+      "";
+    const normalizedType: "audio" | "video" = callType === "video" ? "video" : "audio";
 
     // 5. Generate LiveKit Access Token
     const at = new AccessToken(apiKey, apiSecret, {
@@ -83,9 +224,9 @@ export async function POST(req: NextRequest) {
       name: selfName,
       metadata: JSON.stringify({
         avatarUrl: selfAvatar,
-        callType: callType === "video" ? "video" : "audio",
+        callType: normalizedType,
       }),
-      ttl: "2h", // Masa berlaku token 2 jam
+      ttl: "2h",
     });
 
     at.addGrant({
@@ -97,16 +238,70 @@ export async function POST(req: NextRequest) {
     });
 
     const token = await at.toJwt();
+    const svc = getRoomService(livekitUrl, apiKey, apiSecret);
+
+    // 6. Sinkronisasi signaling server + kotak surat panggilan masuk
+    if (action === "accept") {
+      await Promise.allSettled([
+        deleteRingRooms(svc, [userId]),
+        callId
+          ? broadcastServerSignal(peerId, "call_accept", { callId, roomName })
+          : Promise.resolve(),
+      ]);
+    } else if (callId && typeof callId === "string") {
+      const callerInfo = {
+        id: userId,
+        name: selfName,
+        username: selfUser?.username || null,
+        avatarUrl: selfAvatar || null,
+      };
+      const ringMeta: RingMetadata = {
+        callId,
+        callType: normalizedType,
+        roomName,
+        conversationId: typeof conversationId === "string" ? conversationId : "",
+        callerId: userId,
+        calleeId: peerId,
+        callerUser: callerInfo,
+        status: "ringing",
+        createdAt: Date.now(),
+      };
+      const serializedMeta = JSON.stringify(ringMeta);
+      const targetRingRoom = ringRoomName(peerId);
+
+      // Pastikan room mailbox penerima tercatat segar + kirim broadcast server-side sebagai pendorong instan
+      await Promise.allSettled([
+        (async () => {
+          try {
+            await svc.createRoom({
+              name: targetRingRoom,
+              emptyTimeout: 60,
+              maxParticipants: 2,
+              metadata: serializedMeta,
+            });
+            await svc.updateRoomMetadata(targetRingRoom, serializedMeta).catch(() => {});
+          } catch {
+            await svc.updateRoomMetadata(targetRingRoom, serializedMeta).catch(() => {});
+          }
+        })(),
+        broadcastServerSignal(peerId, "call_invite", {
+          callId,
+          callType: normalizedType,
+          callerUser: callerInfo,
+          conversationId: ringMeta.conversationId,
+          roomName,
+        }),
+      ]);
+    }
 
     return NextResponse.json({
       success: true,
       token,
       livekitUrl,
       roomName,
-      callType: callType === "video" ? "video" : "audio",
+      callType: normalizedType,
     });
   } catch (err) {
     return errorResponse(err);
   }
 }
-

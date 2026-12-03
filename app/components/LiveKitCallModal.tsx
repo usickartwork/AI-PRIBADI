@@ -227,6 +227,17 @@ export default function LiveKitCallModal({
   const [remoteHasVideo, setRemoteHasVideo] = useState(false);
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isAccepting, setIsAccepting] = useState(false);
+  const [connectHint, setConnectHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || callStatus !== "memanggil") {
+      setIsAccepting(false);
+    }
+    if (!isOpen || callStatus !== "menghubungkan") {
+      setConnectHint(null);
+    }
+  }, [isOpen, callStatus]);
 
   // Floating Minimized Widget Drag & Move State
   const [minimizedPos, setMinimizedPos] = useState<{ x: number; y: number }>(() => {
@@ -656,13 +667,33 @@ export default function LiveKitCallModal({
     };
 
     async function connectLiveKit() {
+      let isRetrying = false;
       try {
         setDeviceError(null);
+        setConnectHint(null);
 
         // Pantau status pemutaran audio browser (Autoplay Policy)
         room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
           if (!isMounted) return;
           setAudioPlaybackBlocked(!room.canPlaybackAudio);
+        });
+
+        room.on(RoomEvent.Connected, () => {
+          if (!isMounted) return;
+          setConnectHint(null);
+          if (room.remoteParticipants.size > 0) {
+            onConnectedRef.current?.();
+          }
+        });
+
+        room.on(RoomEvent.ConnectionStateChanged, (state) => {
+          if (!isMounted) return;
+          if (state === ConnectionState.Connected) {
+            setConnectHint(null);
+            if (room.remoteParticipants.size > 0) {
+              onConnectedRef.current?.();
+            }
+          }
         });
 
         // Pasang event listener ketika partisipan lain bergabung
@@ -735,7 +766,7 @@ export default function LiveKitCallModal({
         );
 
         room.on(RoomEvent.Disconnected, () => {
-          if (!isMounted) return;
+          if (!isMounted || isRetrying) return;
           attachedAudiosRef.current.forEach((el) => {
             try {
               el.pause();
@@ -747,18 +778,39 @@ export default function LiveKitCallModal({
           onEndCallRef.current?.("Koneksi terputus dari room.");
         });
 
-        // Hubungkan ke LiveKit Cloud (dengan 1x retry otomatis jika percobaan pertama gagal sementara)
-        try {
-          await room.connect(livekitUrl!, livekitToken!);
-        } catch (firstErr) {
-          if (!isMounted) throw firstErr;
-          console.warn("[livekit] first connect attempt failed, retrying once:", firstErr);
-          await new Promise((r) => setTimeout(r, 800));
-          if (!isMounted) throw firstErr;
-          await room.connect(livekitUrl!, livekitToken!);
-        }
+        // Hubungkan ke LiveKit Cloud: coba jalur langsung, lalu fallback otomatis ke TURN/TLS relay jika UDP diblokir CGNAT/firewall
+        const connectWithFallback = async () => {
+          try {
+            await room.connect(livekitUrl!, livekitToken!, {
+              autoSubscribe: true,
+              peerConnectionTimeout: 8000,
+              websocketTimeout: 8000,
+            });
+          } catch (firstErr) {
+            if (!isMounted) throw firstErr;
+            console.warn("[livekit] direct connect failed, retrying via TURN relay:", firstErr);
+            isRetrying = true;
+            try {
+              await room.disconnect(true);
+            } catch {}
+            if (!isMounted) throw firstErr;
+            setConnectHint("Mencoba jalur cadangan...");
+            await new Promise((r) => setTimeout(r, 400));
+            isRetrying = false;
+            if (!isMounted) throw firstErr;
+            await room.connect(livekitUrl!, livekitToken!, {
+              autoSubscribe: true,
+              peerConnectionTimeout: 10000,
+              websocketTimeout: 10000,
+              rtcConfig: { iceTransportPolicy: "relay" },
+            });
+          }
+        };
+
+        await connectWithFallback();
         if (isMounted) {
-          if (room.remoteParticipants.size > 0 || modeRef.current === "connected") {
+          setConnectHint(null);
+          if (room.remoteParticipants.size > 0) {
             onConnectedRef.current?.();
           }
           if (room.canPlaybackAudio) {
@@ -883,18 +935,18 @@ export default function LiveKitCallModal({
     };
   }, [isOpen, livekitUrl, livekitToken, isTerminal, callType]);
 
-  // Sinkronisasi paksa jika room sudah terhubung namun status masih tertinggal di "menghubungkan"
+  // Sinkronisasi paksa jika room sudah terhubung dengan lawan bicara namun status masih tertinggal di "menghubungkan"
   useEffect(() => {
     if (!isOpen || callStatus !== "menghubungkan") return;
     const room = roomRef.current;
     if (
       room &&
       room.state === ConnectionState.Connected &&
-      (room.remoteParticipants.size > 0 || mode === "connected")
+      room.remoteParticipants.size > 0
     ) {
       onConnectedRef.current?.();
     }
-  }, [isOpen, callStatus, mode]);
+  }, [isOpen, callStatus]);
 
   // Toggle Mute Mikrofon
   const handleToggleMic = useCallback(async () => {
@@ -1122,7 +1174,11 @@ export default function LiveKitCallModal({
     berakhir: "Panggilan Berakhir",
   };
 
-  const displayStatus = statusMessage || statusLabels[callStatus] || "Memanggil...";
+  const displayStatus =
+    (callStatus === "menghubungkan" && connectHint) ||
+    statusMessage ||
+    statusLabels[callStatus] ||
+    "Memanggil...";
 
   if (!isOpen || !mounted) return null;
 
@@ -1589,24 +1645,45 @@ export default function LiveKitCallModal({
               <div className="flex flex-col items-center gap-2">
                 <button
                   type="button"
+                  disabled={isAccepting}
                   onClick={async (e) => {
                     e.stopPropagation();
+                    if (isAccepting) return;
+                    setIsAccepting(true);
+                    tonePlayerRef.current?.stop();
                     let preTrack: LocalAudioTrack | null = null;
+                    let timedOut = false;
                     try {
-                      preTrack = await createLocalAudioTrack({
-                        echoCancellation: true,
-                        noiseSuppression: true,
-                        autoGainControl: true,
-                      });
-                      preAcquiredAudioTrackRef.current = preTrack;
+                      preTrack = await Promise.race([
+                        createLocalAudioTrack({
+                          echoCancellation: true,
+                          noiseSuppression: true,
+                          autoGainControl: true,
+                        }).then((t) => {
+                          if (timedOut) {
+                            t.stop();
+                            return null;
+                          }
+                          return t;
+                        }),
+                        new Promise<null>((resolve) =>
+                          setTimeout(() => {
+                            timedOut = true;
+                            resolve(null);
+                          }, 1200)
+                        ),
+                      ]);
+                      if (preTrack) {
+                        preAcquiredAudioTrackRef.current = preTrack;
+                      }
                     } catch (err) {
                       console.warn("[livekit] pre-acquire audio track error:", err);
                     }
-                    await handleUnlockAudio();
+                    void handleUnlockAudio();
                     onAcceptCall?.(preTrack);
                   }}
                   title="Terima Panggilan"
-                  className={`w-16 h-16 sm:w-18 sm:h-18 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-xl font-bold ${
+                  className={`w-16 h-16 sm:w-18 sm:h-18 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-xl font-bold disabled:opacity-60 ${
                     callType === "video" || isDark
                       ? "bg-white hover:bg-zinc-200 text-black shadow-white/20"
                       : "bg-black hover:bg-zinc-800 text-white shadow-black/20"
