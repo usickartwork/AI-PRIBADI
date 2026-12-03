@@ -36,6 +36,14 @@ function UsickStarIcon({ className = "w-3 h-3" }: { className?: string }) {
   return <BrainLogo className={className} />;
 }
 
+function toSafeSignalAvatarUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 512 || /^data:/i.test(trimmed)) return null;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/")) return trimmed;
+  return null;
+}
+
 function cleanMarkdownSnippet(text: string): string {
   if (!text) return "";
   return text
@@ -725,6 +733,10 @@ export default function MessagesWorkspace({
   const [channelRetryNonce, setChannelRetryNonce] = useState(0);
 
   const activeRef = useRef<typeof active>(null);
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
+  const friendsDataRef = useRef(friendsData);
+  friendsDataRef.current = friendsData;
   const isVisibleRef = useRef(Boolean(isVisible));
   isVisibleRef.current = Boolean(isVisible);
   const onNavigateToMessagesRef = useRef(onNavigateToMessages);
@@ -1040,16 +1052,26 @@ export default function MessagesWorkspace({
       incomingReceivedAtRef.current = Date.now();
 
       clearCallTimeout();
+      const callerId = payload.callerUser.id as string;
+      const localPeer =
+        conversationsRef.current.find((c) => c.peer.id === callerId)?.peer ||
+        friendsDataRef.current.friends.find((f) => f.user.id === callerId)?.user;
+      const resolvedAvatar =
+        localPeer?.avatarUrl ||
+        payload.callerUser.avatarUrl ||
+        payload.callerUser.avatar_url ||
+        null;
+
       setActiveCall({
         callId: payload.callId,
         callType: payload.callType === "video" ? "video" : "audio",
         mode: "incoming",
         isCaller: false,
         peerUser: {
-          id: payload.callerUser.id,
-          name: payload.callerUser.name || "Teman",
-          username: payload.callerUser.username || null,
-          avatarUrl: payload.callerUser.avatarUrl || payload.callerUser.avatar_url || null,
+          id: callerId,
+          name: payload.callerUser.name || localPeer?.name || "Teman",
+          username: payload.callerUser.username || localPeer?.username || null,
+          avatarUrl: resolvedAvatar,
         },
         conversationId: payload.conversationId || "",
         status: "memanggil",
@@ -1062,11 +1084,15 @@ export default function MessagesWorkspace({
         try {
           const isVid = payload.callType === "video";
           const notifTitle = isVid ? "📹 Panggilan Video Masuk" : "📞 Panggilan Suara Masuk";
-          const callerName = payload.callerUser?.name || "Teman";
+          const callerName = payload.callerUser?.name || localPeer?.name || "Teman";
           const notifBody = `${callerName} memanggil Anda di Usick One...`;
+          const notifIcon =
+            toSafeSignalAvatarUrl(resolvedAvatar) ||
+            toSafeSignalAvatarUrl(payload.callerUser?.avatarUrl || payload.callerUser?.avatar_url) ||
+            "/apple-icon.png?v=6";
           const notif = new Notification(notifTitle, {
             body: notifBody,
-            icon: payload.callerUser?.avatarUrl || payload.callerUser?.avatar_url || "/apple-icon.png?v=6",
+            icon: notifIcon,
             tag: `call_${payload.callId}`,
             requireInteraction: true,
           });
@@ -2327,7 +2353,8 @@ export default function MessagesWorkspace({
       });
 
       try {
-        const callerAvatar = userAvatarUrl || clerkUser?.imageUrl || null;
+        const signalAvatar =
+          toSafeSignalAvatarUrl(userAvatarUrl) || toSafeSignalAvatarUrl(clerkUser?.imageUrl);
         const data = await api<{
           iceServers?: RTCIceServer[];
           callType: "audio" | "video";
@@ -2339,7 +2366,7 @@ export default function MessagesWorkspace({
             peerId: active.peer.id,
             conversationId: active.id,
             callType: type,
-            callerUser: { avatarUrl: callerAvatar },
+            callerUser: { avatarUrl: signalAvatar },
           }),
         });
 
@@ -2365,7 +2392,7 @@ export default function MessagesWorkspace({
             id: userId,
             name: callerName,
             username: clerkUser?.username || null,
-            avatarUrl: callerAvatar,
+            avatarUrl: signalAvatar,
           },
           conversationId: active.id,
           iceServers: Array.isArray(data.iceServers) ? data.iceServers : [],

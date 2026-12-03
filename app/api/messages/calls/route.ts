@@ -177,6 +177,17 @@ async function getIceServers(): Promise<{
   };
 }
 
+function sanitizeSignalAvatarUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  if (/^data:/i.test(trimmed)) return null;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  return null;
+}
+
 function actionToFoldedState(action: CallSignalAction): FoldedCallState | null {
   switch (action) {
     case "invite":
@@ -239,16 +250,25 @@ async function writePostgresCallSignal(
     const convId = await resolveConversationId(db, senderId, peerId, providedConvId);
     if (!convId) return null;
 
-    const finalPayload: CallSignalPayload = {
+    let finalPayload: CallSignalPayload = {
       ...payload,
       conversationId: payload.conversationId || convId,
     };
+
+    let bodyStr = JSON.stringify(finalPayload);
+    if (bodyStr.length > 9800 && finalPayload.callerUser?.avatarUrl) {
+      finalPayload = {
+        ...finalPayload,
+        callerUser: { ...finalPayload.callerUser, avatarUrl: null },
+      };
+      bodyStr = JSON.stringify(finalPayload);
+    }
 
     const { error } = await db.from("msg_messages").insert({
       conversation_id: convId,
       sender_id: senderId,
       message_type: CALL_SIGNAL_TYPE,
-      body: JSON.stringify(finalPayload),
+      body: bodyStr,
     });
     if (error) {
       console.warn("[messages/calls] postgres signal insert error:", error.message);
@@ -661,15 +681,13 @@ export async function POST(req: NextRequest) {
     const selfUser = userMap.get(userId);
     const selfName = selfUser?.name || "Pengguna One Mind";
     const selfAvatar =
-      (callerUser && typeof callerUser.avatarUrl === "string" && callerUser.avatarUrl) ||
-      selfUser?.avatarUrl ||
-      "";
+      sanitizeSignalAvatarUrl(callerUser?.avatarUrl) || sanitizeSignalAvatarUrl(selfUser?.avatarUrl);
 
     const callerInfo: CallerPublicInfo = {
       id: userId,
       name: selfName,
       username: selfUser?.username || null,
-      avatarUrl: selfAvatar || null,
+      avatarUrl: selfAvatar,
     };
 
     const invitePayload: CallSignalPayload = {
