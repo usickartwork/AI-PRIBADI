@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 
-import LiveKitCallModal, { type CallStatus } from "./LiveKitCallModal";
+import WebRTCCallModal, { type CallStatus, type WebRTCSignalItem } from "./WebRTCCallModal";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BrainLogo } from "@/components/ui/brain-logo";
@@ -706,13 +706,13 @@ export default function MessagesWorkspace({
     callId: string;
     callType: "audio" | "video";
     mode: "outgoing" | "incoming" | "connected";
+    isCaller: boolean;
     peerUser: PublicUser;
     conversationId: string;
-    roomName: string;
     status: CallStatus;
     statusMessage?: string | null;
-    livekitUrl?: string | null;
-    livekitToken?: string | null;
+    iceServers: RTCIceServer[];
+    webrtcSignals: WebRTCSignalItem[];
   }
 
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
@@ -720,6 +720,7 @@ export default function MessagesWorkspace({
   activeCallRef.current = activeCall;
   const callTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const seenCallIdsRef = useRef<Set<string>>(new Set());
+  const seenWebRtcSignalIdsRef = useRef<Set<string>>(new Set());
   const incomingReceivedAtRef = useRef<number>(0);
   const [channelRetryNonce, setChannelRetryNonce] = useState(0);
 
@@ -1043,6 +1044,7 @@ export default function MessagesWorkspace({
         callId: payload.callId,
         callType: payload.callType === "video" ? "video" : "audio",
         mode: "incoming",
+        isCaller: false,
         peerUser: {
           id: payload.callerUser.id,
           name: payload.callerUser.name || "Teman",
@@ -1050,9 +1052,10 @@ export default function MessagesWorkspace({
           avatarUrl: payload.callerUser.avatarUrl || payload.callerUser.avatar_url || null,
         },
         conversationId: payload.conversationId || "",
-        roomName: payload.roomName,
         status: "memanggil",
         statusMessage: "Panggilan masuk...",
+        iceServers: Array.isArray(payload.iceServers) ? payload.iceServers : [],
+        webrtcSignals: [],
       });
 
       if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
@@ -1106,18 +1109,55 @@ export default function MessagesWorkspace({
 
       if (activeCallRef.current?.callId !== payload.callId) return;
 
+      if (action === "offer" || action === "answer" || action === "ice") {
+        const sigId =
+          typeof payload.signalId === "string" && payload.signalId
+            ? payload.signalId
+            : `${action}_${payload.callId}_${payload.createdAt || Date.now()}`;
+        if (seenWebRtcSignalIdsRef.current.has(sigId)) return;
+        seenWebRtcSignalIdsRef.current.add(sigId);
+        if (seenWebRtcSignalIdsRef.current.size > 300) {
+          const first = seenWebRtcSignalIdsRef.current.values().next().value;
+          if (first) seenWebRtcSignalIdsRef.current.delete(first);
+        }
+
+        const item: WebRTCSignalItem = {
+          signalId: sigId,
+          action,
+          callId: payload.callId,
+          sdp: payload.sdp,
+          candidates: payload.candidates,
+          createdAt: payload.createdAt,
+        };
+
+        setActiveCall((prev) => {
+          if (!prev || prev.callId !== payload.callId) return prev;
+          if (prev.webrtcSignals.some((s) => s.signalId === sigId)) return prev;
+          return {
+            ...prev,
+            webrtcSignals: [...prev.webrtcSignals, item],
+          };
+        });
+        return;
+      }
+
       if (action === "accept") {
         clearCallTimeout();
         setActiveCall((prev) => {
           if (!prev || prev.callId !== payload.callId) return prev;
+          const nextIce =
+            Array.isArray(payload.iceServers) && payload.iceServers.length > 0
+              ? payload.iceServers
+              : prev.iceServers;
           if (prev.status === "tersambung") {
-            return { ...prev, mode: "connected", statusMessage: null };
+            return { ...prev, mode: "connected", statusMessage: null, iceServers: nextIce };
           }
           return {
             ...prev,
             status: "menghubungkan",
             mode: "connected",
             statusMessage: "Menghubungkan...",
+            iceServers: nextIce,
           };
         });
       } else if (action === "reject") {
@@ -1232,6 +1272,15 @@ export default function MessagesWorkspace({
       })
       .on("broadcast", { event: "call_accept" }, ({ payload }: { payload: any }) => {
         handleCallSignalEventRef.current("accept", payload);
+      })
+      .on("broadcast", { event: "call_offer" }, ({ payload }: { payload: any }) => {
+        handleCallSignalEventRef.current("offer", payload);
+      })
+      .on("broadcast", { event: "call_answer" }, ({ payload }: { payload: any }) => {
+        handleCallSignalEventRef.current("answer", payload);
+      })
+      .on("broadcast", { event: "call_ice" }, ({ payload }: { payload: any }) => {
+        handleCallSignalEventRef.current("ice", payload);
       })
       .on("broadcast", { event: "call_reject" }, ({ payload }: { payload: any }) => {
         handleCallSignalEventRef.current("reject", payload);
@@ -1375,34 +1424,34 @@ export default function MessagesWorkspace({
     const checkIncomingMailbox = async (force = false) => {
       if (cancelled || inFlight) return;
       const isHidden = typeof document !== "undefined" && document.visibilityState !== "visible";
+      const currentCall = activeCallRef.current;
+      const hasInFlightCall = Boolean(
+        currentCall && (currentCall.status === "memanggil" || currentCall.status === "menghubungkan")
+      );
       const now = Date.now();
-      const minInterval = isHidden ? 4500 : 1400;
-      if (!force && now - lastCheckAt < minInterval) return;
-      if (force && isHidden && now - lastCheckAt < 4500) return;
+      const minInterval = hasInFlightCall ? 900 : isHidden ? 4500 : 2200;
+      if (now - lastCheckAt < minInterval && force) return;
+      if (!force && now - lastCheckAt < 500) return;
       lastCheckAt = now;
       inFlight = true;
       try {
-        const currentCall = activeCallRef.current;
-        const trackActiveId =
-          currentCall && (currentCall.status === "memanggil" || currentCall.status === "menghubungkan")
-            ? currentCall.callId
-            : "";
+        const trackActiveId = hasInFlightCall && currentCall ? currentCall.callId : "";
         const qs = trackActiveId ? `?activeCallId=${encodeURIComponent(trackActiveId)}` : "";
 
         const res = await api<{
           incomingCall: {
             callId: string;
             callType: "audio" | "video";
-            roomName: string;
             conversationId: string;
             callerUser: PublicUser;
+            iceServers?: RTCIceServer[];
           } | null;
           activeCallEvent?: {
             callId: string;
             state: string;
             actorId: string;
-            roomName?: string;
           } | null;
+          webrtcSignals?: WebRTCSignalItem[];
         }>(`/api/messages/calls${qs}`);
         if (cancelled) return;
         if (res.incomingCall) {
@@ -1417,8 +1466,14 @@ export default function MessagesWorkspace({
           if (mappedAction) {
             handleCallSignalEventRef.current(mappedAction, {
               callId: res.activeCallEvent.callId,
-              roomName: res.activeCallEvent.roomName,
             });
+          }
+        }
+        if (Array.isArray(res.webrtcSignals) && res.webrtcSignals.length > 0) {
+          for (const sig of res.webrtcSignals) {
+            if (sig?.action && sig?.callId) {
+              handleCallSignalEventRef.current(sig.action, sig);
+            }
           }
         }
       } catch {
@@ -1431,7 +1486,7 @@ export default function MessagesWorkspace({
     void checkIncomingMailbox(true);
     const pollTimer = window.setInterval(() => {
       void checkIncomingMailbox(true);
-    }, 2000);
+    }, 1000);
 
     const onWake = () => {
       void checkIncomingMailbox(false);
@@ -2125,9 +2180,7 @@ export default function MessagesWorkspace({
 
       try {
         const data = await api<{
-          token: string;
-          livekitUrl: string;
-          roomName: string;
+          iceServers?: RTCIceServer[];
           callType: "audio" | "video";
         }>("/api/messages/calls", {
           method: "POST",
@@ -2137,19 +2190,22 @@ export default function MessagesWorkspace({
             peerId: current.peerUser.id,
             conversationId: current.conversationId,
             callType: current.callType,
-            roomName: current.roomName,
           }),
         });
 
-        sendSignal(current.peerUser.id, "call_accept", { callId: current.callId });
+        sendSignal(current.peerUser.id, "call_accept", {
+          callId: current.callId,
+          iceServers: data.iceServers || [],
+        });
 
         setActiveCall((prev) =>
           prev && prev.callId === current.callId
             ? {
                 ...prev,
-                livekitUrl: data.livekitUrl,
-                livekitToken: data.token,
-                roomName: data.roomName,
+                iceServers:
+                  Array.isArray(data.iceServers) && data.iceServers.length > 0
+                    ? data.iceServers
+                    : prev.iceServers,
                 status: prev.status === "tersambung" ? "tersambung" : "menghubungkan",
                 statusMessage: prev.status === "tersambung" ? null : "Menghubungkan...",
                 mode: "connected",
@@ -2172,6 +2228,40 @@ export default function MessagesWorkspace({
       }
     },
     [clearCallTimeout, sendSignal, openConversation]
+  );
+
+  const sendWebRTCSignal = useCallback(
+    (
+      action: "offer" | "answer" | "ice",
+      payload: {
+        sdp?: RTCSessionDescriptionInit;
+        candidates?: RTCIceCandidateInit[];
+      }
+    ) => {
+      const current = activeCallRef.current;
+      if (!current) return;
+      const signalId = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const wirePayload = {
+        signalId,
+        action,
+        callId: current.callId,
+        ...payload,
+        createdAt: Date.now(),
+      };
+      sendSignal(current.peerUser.id, `call_${action}`, wirePayload);
+      void api("/api/messages/calls", {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          signalId,
+          callId: current.callId,
+          peerId: current.peerUser.id,
+          conversationId: current.conversationId || undefined,
+          ...payload,
+        }),
+      }).catch(() => {});
+    },
+    [sendSignal]
   );
 
   const handleCallConnected = useCallback(() => {
@@ -2220,8 +2310,6 @@ export default function MessagesWorkspace({
       }
 
       const callId = `call_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const cleanPair = [userId, active.peer.id].sort().join("_");
-      const callerRoomName = `call_${cleanPair}_${Date.now()}`;
       seenCallIdsRef.current.add(callId);
       clearCallTimeout();
 
@@ -2229,19 +2317,19 @@ export default function MessagesWorkspace({
         callId,
         callType: type,
         mode: "outgoing",
+        isCaller: true,
         peerUser: active.peer,
         conversationId: active.id,
-        roomName: callerRoomName,
         status: "memanggil",
         statusMessage: "Memanggil...",
+        iceServers: [],
+        webrtcSignals: [],
       });
 
       try {
         const callerAvatar = userAvatarUrl || clerkUser?.imageUrl || null;
         const data = await api<{
-          token: string;
-          livekitUrl: string;
-          roomName: string;
+          iceServers?: RTCIceServer[];
           callType: "audio" | "video";
         }>("/api/messages/calls", {
           method: "POST",
@@ -2251,7 +2339,6 @@ export default function MessagesWorkspace({
             peerId: active.peer.id,
             conversationId: active.id,
             callType: type,
-            roomName: callerRoomName,
             callerUser: { avatarUrl: callerAvatar },
           }),
         });
@@ -2260,9 +2347,7 @@ export default function MessagesWorkspace({
           prev && prev.callId === callId
             ? {
                 ...prev,
-                roomName: data.roomName,
-                livekitUrl: data.livekitUrl,
-                livekitToken: data.token,
+                iceServers: Array.isArray(data.iceServers) ? data.iceServers : prev.iceServers,
               }
             : prev
         );
@@ -2283,7 +2368,7 @@ export default function MessagesWorkspace({
             avatarUrl: callerAvatar,
           },
           conversationId: active.id,
-          roomName: data.roomName,
+          iceServers: Array.isArray(data.iceServers) ? data.iceServers : [],
         });
 
         callTimeoutRef.current = setTimeout(() => {
@@ -3450,7 +3535,7 @@ export default function MessagesWorkspace({
       )}
 
       {activeCall && (
-        <LiveKitCallModal
+        <WebRTCCallModal
           isDark={isDark}
           isOpen={true}
           callType={activeCall.callType}
@@ -3458,9 +3543,11 @@ export default function MessagesWorkspace({
           peerUser={activeCall.peerUser}
           callStatus={activeCall.status}
           statusMessage={activeCall.statusMessage}
-          livekitUrl={activeCall.livekitUrl}
-          livekitToken={activeCall.livekitToken}
-          roomName={activeCall.roomName}
+          callId={activeCall.callId}
+          isCaller={activeCall.isCaller}
+          iceServers={activeCall.iceServers}
+          incomingSignals={activeCall.webrtcSignals}
+          onSendWebRTCSignal={sendWebRTCSignal}
           onAcceptCall={acceptCall}
           onRejectCall={rejectCall}
           onEndCall={endCall}

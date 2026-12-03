@@ -15,14 +15,23 @@ import {
   pairKey,
 } from "@/lib/messagesServer";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 
 const RING_TTL_MS = 40_000;
 const SIGNAL_LOOKBACK_MS = 120_000;
 const SIGNAL_PRUNE_AGE_MS = 5 * 60_000;
 const CALL_SIGNAL_TYPE = "call_signal";
 
-type CallSignalAction = "invite" | "accept" | "reject" | "cancel" | "end" | "busy";
+type CallSignalAction =
+  | "invite"
+  | "accept"
+  | "offer"
+  | "answer"
+  | "ice"
+  | "reject"
+  | "cancel"
+  | "end"
+  | "busy";
+
 type FoldedCallState = "ringing" | "accepted" | "rejected" | "cancelled" | "ended" | "busy";
 
 type CallerPublicInfo = {
@@ -32,35 +41,146 @@ type CallerPublicInfo = {
   avatarUrl: string | null;
 };
 
+type SdpPayload = {
+  type: "offer" | "answer";
+  sdp: string;
+};
+
 type CallSignalPayload = {
-  v: 1;
+  v: 2;
+  signalId: string;
   action: CallSignalAction;
   callId: string;
   callType?: "audio" | "video";
-  roomName?: string;
   conversationId?: string;
   callerId?: string;
   calleeId?: string;
-  targetUserId?: string;
+  targetUserId: string;
   actorId: string;
   callerUser?: CallerPublicInfo;
+  sdp?: SdpPayload;
+  candidates?: Array<Record<string, unknown>>;
   createdAt: number;
 };
 
-type RingMetadata = {
-  callId: string;
-  callType: "audio" | "video";
-  roomName: string;
-  conversationId: string;
-  callerId: string;
-  calleeId: string;
-  callerUser: CallerPublicInfo;
-  status: "ringing";
-  createdAt: number;
-};
+export interface IceServerEntry {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
 
-function actionToFoldedState(action: CallSignalAction): FoldedCallState {
+const VERIFIED_STUN_SERVERS: IceServerEntry[] = [
+  {
+    urls: [
+      "stun:stun.l.google.com:19302",
+      "stun:stun1.l.google.com:19302",
+      "stun:stun2.l.google.com:19302",
+      "stun:stun.cloudflare.com:3478",
+    ],
+  },
+];
+
+function makeSignalId(): string {
+  return `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 3000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getIceServers(): Promise<{
+  iceServers: IceServerEntry[];
+  stunCount: number;
+  turnConfigured: boolean;
+}> {
+  const iceServers: IceServerEntry[] = [...VERIFIED_STUN_SERVERS];
+  let turnConfigured = false;
+
+  const cfTurnKeyId = (process.env.CLOUDFLARE_TURN_KEY_ID || "").trim();
+  const cfTurnToken = (process.env.CLOUDFLARE_TURN_API_TOKEN || "").trim();
+  const meteredDomain = (process.env.METERED_TURN_DOMAIN || "").trim();
+  const meteredKey = (process.env.METERED_TURN_API_KEY || "").trim();
+  const staticTurnUrls = (process.env.TURN_URLS || "").trim();
+  const staticTurnUser = (process.env.TURN_USERNAME || "").trim();
+  const staticTurnCred = (process.env.TURN_CREDENTIAL || "").trim();
+
+  if (cfTurnKeyId && cfTurnToken) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfTurnKeyId)}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${cfTurnToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ttl: 3600 }),
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { iceServers?: IceServerEntry | IceServerEntry[] };
+        const extra = Array.isArray(data?.iceServers)
+          ? data.iceServers
+          : data?.iceServers
+            ? [data.iceServers]
+            : [];
+        if (extra.length > 0) {
+          iceServers.push(...extra);
+          turnConfigured = true;
+        }
+      }
+    } catch (err) {
+      console.warn("[messages/calls] Cloudflare TURN fetch error:", err);
+    }
+  } else if (meteredDomain && meteredKey) {
+    try {
+      const cleanDomain = meteredDomain.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+      const res = await fetchWithTimeout(
+        `https://${cleanDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredKey)}`,
+        { method: "GET" }
+      );
+      if (res.ok) {
+        const extra = (await res.json()) as IceServerEntry[];
+        if (Array.isArray(extra) && extra.length > 0) {
+          iceServers.push(...extra);
+          turnConfigured = true;
+        }
+      }
+    } catch (err) {
+      console.warn("[messages/calls] Metered TURN fetch error:", err);
+    }
+  } else if (staticTurnUrls && staticTurnUser && staticTurnCred) {
+    const urls = staticTurnUrls
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (urls.length > 0) {
+      iceServers.push({
+        urls,
+        username: staticTurnUser,
+        credential: staticTurnCred,
+      });
+      turnConfigured = true;
+    }
+  }
+
+  return {
+    iceServers,
+    stunCount: 4,
+    turnConfigured,
+  };
+}
+
+function actionToFoldedState(action: CallSignalAction): FoldedCallState | null {
   switch (action) {
+    case "invite":
+      return "ringing";
     case "accept":
       return "accepted";
     case "reject":
@@ -71,9 +191,8 @@ function actionToFoldedState(action: CallSignalAction): FoldedCallState {
       return "ended";
     case "busy":
       return "busy";
-    case "invite":
     default:
-      return "ringing";
+      return null;
   }
 }
 
@@ -151,22 +270,6 @@ async function writePostgresCallSignal(
   }
 }
 
-function ringRoomName(uid: string): string {
-  return `call_ring_${uid}`;
-}
-
-function getLiveKitConfig() {
-  const apiKey = (process.env.LIVEKIT_API_KEY || "").trim();
-  const apiSecret = (process.env.LIVEKIT_API_SECRET || "").trim();
-  const livekitUrl = (process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL || "").trim();
-  return { apiKey, apiSecret, livekitUrl };
-}
-
-function getRoomService(livekitUrl: string, apiKey: string, apiSecret: string) {
-  const httpUrl = livekitUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
-  return new RoomServiceClient(httpUrl, apiKey, apiSecret);
-}
-
 async function broadcastServerSignal(
   targetUserId: string,
   event: string,
@@ -199,29 +302,14 @@ async function broadcastServerSignal(
   }
 }
 
-async function deleteRingRooms(svc: RoomServiceClient, userIds: string[]): Promise<void> {
-  await Promise.allSettled(
-    userIds.filter(Boolean).map((id) => svc.deleteRoom(ringRoomName(id)).catch(() => {}))
-  );
-}
-
 export async function GET(req: NextRequest) {
   try {
-    const { apiKey, apiSecret, livekitUrl } = getLiveKitConfig();
     if (req.nextUrl.searchParams.get("health") === "1") {
       const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
       const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-      const hasUrl = Boolean(livekitUrl);
-      const hasKey = Boolean(apiKey);
-      const hasSecret = Boolean(apiSecret);
       const hasSupabase = Boolean(supabaseUrl && serviceKey);
 
-      let livekitHost = "";
-      let livekitApiOk = false;
-      let livekitApiError: string | null = null;
-      let tokenValidateStatus: number | null = null;
       let postgresSignalOk = false;
-
       if (hasSupabase) {
         try {
           const db = getAdmin();
@@ -236,61 +324,26 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      if (hasUrl && hasKey && hasSecret) {
-        const httpUrl = livekitUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
-        try {
-          livekitHost = new URL(httpUrl).host;
-        } catch {}
-
-        try {
-          const svc = getRoomService(livekitUrl, apiKey, apiSecret);
-          await svc.listRooms(["__health_probe__"]);
-          livekitApiOk = true;
-        } catch (err) {
-          livekitApiError = err instanceof Error ? err.message : String(err);
-        }
-
-        try {
-          const at = new AccessToken(apiKey, apiSecret, {
-            identity: "health_probe_user",
-            name: "Health Probe",
-            ttl: "1m",
-          });
-          at.addGrant({ roomJoin: true, room: "__health_probe__", canPublish: false, canSubscribe: false });
-          const jwt = await at.toJwt();
-          const vRes = await fetch(
-            `${httpUrl}/rtc/validate?access_token=${encodeURIComponent(jwt)}&auto_subscribe=1&sdk=js&version=2.23.0&protocol=15`
-          );
-          tokenValidateStatus = vRes.status;
-        } catch (err) {
-          if (!livekitApiError) {
-            livekitApiError = err instanceof Error ? err.message : String(err);
-          }
-        }
-      }
+      const iceInfo = await getIceServers();
 
       return NextResponse.json({
-        ok: Boolean(livekitApiOk && tokenValidateStatus === 200),
-        livekitHost,
-        hasUrl,
-        hasKey,
-        hasSecret,
+        ok: postgresSignalOk,
+        mode: "webrtc-native-p2p",
         hasSupabase,
         postgresSignalOk,
-        livekitApiOk,
-        livekitApiError,
-        tokenValidateStatus,
+        stunCount: iceInfo.stunCount,
+        turnConfigured: iceInfo.turnConfigured,
+        iceServersCount: iceInfo.iceServers.length,
       });
     }
 
     const userId = await requireUserId();
     const activeCallId = req.nextUrl.searchParams.get("activeCallId");
+    const since = Number(req.nextUrl.searchParams.get("since") || 0);
 
-    // 1. Query durable Postgres call_signal events first (strongly consistent)
     type FoldedCall = {
       callId: string;
       callType: "audio" | "video";
-      roomName: string;
       conversationId: string;
       callerId: string;
       calleeId: string;
@@ -301,164 +354,150 @@ export async function GET(req: NextRequest) {
       updatedAt: number;
     };
 
+    type WebRTCSignalOut = {
+      signalId: string;
+      action: "offer" | "answer" | "ice";
+      callId: string;
+      sdp?: SdpPayload;
+      candidates?: Array<Record<string, unknown>>;
+      createdAt: number;
+    };
+
     const folded = new Map<string, FoldedCall>();
-    try {
-      const db = getAdmin();
-      const cutoffIso = new Date(Date.now() - SIGNAL_LOOKBACK_MS).toISOString();
-      const { data: rows } = await db
-        .from("msg_messages")
-        .select("id, conversation_id, sender_id, body, created_at")
-        .eq("message_type", CALL_SIGNAL_TYPE)
-        .gte("created_at", cutoffIso)
-        .order("created_at", { ascending: true })
-        .limit(100);
+    const webrtcSignals: WebRTCSignalOut[] = [];
 
-      for (const row of rows || []) {
-        if (!row?.body) continue;
-        let sig: Partial<CallSignalPayload> | null = null;
-        try {
-          sig = JSON.parse(row.body) as Partial<CallSignalPayload>;
-        } catch {
-          sig = null;
-        }
-        if (!sig?.callId || !sig?.action) continue;
+    const db = getAdmin();
+    const cutoffIso = new Date(Date.now() - SIGNAL_LOOKBACK_MS).toISOString();
+    const { data: rows } = await db
+      .from("msg_messages")
+      .select("id, conversation_id, sender_id, body, created_at")
+      .eq("message_type", CALL_SIGNAL_TYPE)
+      .gte("created_at", cutoffIso)
+      .order("created_at", { ascending: true })
+      .limit(200);
 
-        const involvesMe =
-          sig.callerId === userId ||
-          sig.calleeId === userId ||
-          sig.targetUserId === userId ||
-          row.sender_id === userId;
-        if (!involvesMe) continue;
+    for (const row of rows || []) {
+      if (!row?.body) continue;
+      let sig: Partial<CallSignalPayload> | null = null;
+      try {
+        sig = JSON.parse(row.body) as Partial<CallSignalPayload>;
+      } catch {
+        sig = null;
+      }
+      if (!sig?.callId || !sig?.action) continue;
 
-        const ts = Number(sig.createdAt || Date.parse(row.created_at) || Date.now());
-        const nextState = actionToFoldedState(sig.action);
-        const existing = folded.get(sig.callId);
+      const actorId = sig.actorId || row.sender_id || "";
+      const involvesMe =
+        sig.callerId === userId ||
+        sig.calleeId === userId ||
+        sig.targetUserId === userId ||
+        actorId === userId;
+      if (!involvesMe) continue;
 
-        if (!existing) {
-          folded.set(sig.callId, {
-            callId: sig.callId,
-            callType: sig.callType === "video" ? "video" : "audio",
-            roomName: sig.roomName || "",
-            conversationId: sig.conversationId || row.conversation_id || "",
-            callerId: sig.callerId || (sig.action === "invite" ? row.sender_id : ""),
-            calleeId: sig.calleeId || sig.targetUserId || "",
-            callerUser: sig.callerUser,
-            createdAt: ts,
-            state: nextState,
-            actorId: sig.actorId || row.sender_id || "",
-            updatedAt: ts,
-          });
-        } else {
-          existing.state = nextState;
-          existing.actorId = sig.actorId || row.sender_id || existing.actorId;
+      const ts = Number(sig.createdAt || Date.parse(row.created_at) || Date.now());
+      const stateUpdate = actionToFoldedState(sig.action);
+      const existing = folded.get(sig.callId);
+
+      if (!existing) {
+        folded.set(sig.callId, {
+          callId: sig.callId,
+          callType: sig.callType === "video" ? "video" : "audio",
+          conversationId: sig.conversationId || row.conversation_id || "",
+          callerId: sig.callerId || (sig.action === "invite" ? actorId : ""),
+          calleeId: sig.calleeId || sig.targetUserId || "",
+          callerUser: sig.callerUser,
+          createdAt: ts,
+          state: stateUpdate || "ringing",
+          actorId,
+          updatedAt: ts,
+        });
+      } else {
+        if (stateUpdate) {
+          existing.state = stateUpdate;
+          existing.actorId = actorId;
           existing.updatedAt = ts;
-          if (sig.roomName && !existing.roomName) existing.roomName = sig.roomName;
-          if (sig.callerUser && !existing.callerUser) existing.callerUser = sig.callerUser;
-          if (sig.callerId && !existing.callerId) existing.callerId = sig.callerId;
-          if (sig.calleeId && !existing.calleeId) existing.calleeId = sig.calleeId;
-          if (sig.conversationId && !existing.conversationId) {
-            existing.conversationId = sig.conversationId;
-          }
+        }
+        if (sig.callerUser && !existing.callerUser) existing.callerUser = sig.callerUser;
+        if (sig.callerId && !existing.callerId) existing.callerId = sig.callerId;
+        if (sig.calleeId && !existing.calleeId) existing.calleeId = sig.calleeId;
+        if (sig.conversationId && !existing.conversationId) {
+          existing.conversationId = sig.conversationId;
         }
       }
-    } catch (err) {
-      console.warn("[messages/calls] GET postgres fold error:", err);
+
+      if (
+        activeCallId &&
+        sig.callId === activeCallId &&
+        actorId !== userId &&
+        (sig.action === "offer" || sig.action === "answer" || sig.action === "ice") &&
+        (since <= 0 || ts >= since)
+      ) {
+        webrtcSignals.push({
+          signalId: sig.signalId || row.id,
+          action: sig.action,
+          callId: sig.callId,
+          sdp: sig.sdp,
+          candidates: sig.candidates,
+          createdAt: ts,
+        });
+      }
     }
 
     let incomingCall: {
       callId: string;
       callType: "audio" | "video";
-      roomName: string;
       conversationId: string;
       callerUser: CallerPublicInfo;
       createdAt: number;
+      iceServers: IceServerEntry[];
     } | null = null;
 
     const now = Date.now();
+    let newestIncoming: FoldedCall | null = null;
     for (const entry of folded.values()) {
       if (
         entry.calleeId === userId &&
         entry.state === "ringing" &&
-        entry.roomName &&
         entry.callerUser?.id &&
         now - entry.createdAt < RING_TTL_MS
       ) {
-        if (!incomingCall || entry.createdAt > incomingCall.createdAt) {
-          incomingCall = {
-            callId: entry.callId,
-            callType: entry.callType,
-            roomName: entry.roomName,
-            conversationId: entry.conversationId,
-            callerUser: entry.callerUser,
-            createdAt: entry.createdAt,
-          };
+        if (!newestIncoming || entry.createdAt > newestIncoming.createdAt) {
+          newestIncoming = entry;
         }
       }
+    }
+
+    if (newestIncoming && newestIncoming.callerUser) {
+      const iceInfo = await getIceServers();
+      incomingCall = {
+        callId: newestIncoming.callId,
+        callType: newestIncoming.callType,
+        conversationId: newestIncoming.conversationId,
+        callerUser: newestIncoming.callerUser,
+        createdAt: newestIncoming.createdAt,
+        iceServers: iceInfo.iceServers,
+      };
     }
 
     let activeCallEvent: {
       callId: string;
       state: FoldedCallState;
       actorId: string;
-      roomName: string;
     } | null = null;
 
     if (activeCallId && folded.has(activeCallId)) {
-      const activeEntry = folded.get(activeCallId)!;
+      const entry = folded.get(activeCallId)!;
       activeCallEvent = {
-        callId: activeEntry.callId,
-        state: activeEntry.state,
-        actorId: activeEntry.actorId,
-        roomName: activeEntry.roomName,
+        callId: entry.callId,
+        state: entry.state,
+        actorId: entry.actorId,
       };
-    }
-
-    // 2. Defense-in-depth fallback: check LiveKit ring mailbox if Postgres had no ringing invite
-    if (!incomingCall && apiKey && apiSecret && livekitUrl) {
-      const svc = getRoomService(livekitUrl, apiKey, apiSecret);
-      const targetRoom = ringRoomName(userId);
-      const rooms = await svc.listRooms([targetRoom]).catch(() => []);
-      const room = rooms.find((r) => r.name === targetRoom);
-      if (room?.metadata) {
-        let meta: Partial<RingMetadata> | null = null;
-        try {
-          meta = JSON.parse(room.metadata) as Partial<RingMetadata>;
-        } catch {
-          meta = null;
-        }
-
-        const existingFolded = meta?.callId ? folded.get(meta.callId) : undefined;
-        const alreadyTerminalOrAccepted =
-          existingFolded && existingFolded.state !== "ringing";
-
-        const isFresh =
-          !alreadyTerminalOrAccepted &&
-          Boolean(meta) &&
-          meta?.status === "ringing" &&
-          meta?.calleeId === userId &&
-          Boolean(meta?.callId) &&
-          Boolean(meta?.roomName) &&
-          Boolean(meta?.callerUser?.id) &&
-          Date.now() - Number(meta?.createdAt || 0) < RING_TTL_MS;
-
-        if (isFresh && meta?.callId && meta.roomName && meta.callerUser) {
-          incomingCall = {
-            callId: meta.callId,
-            callType: meta.callType === "video" ? "video" : "audio",
-            roomName: meta.roomName,
-            conversationId: meta.conversationId || "",
-            callerUser: meta.callerUser,
-            createdAt: Number(meta.createdAt || Date.now()),
-          };
-        } else if (!isFresh) {
-          await svc.deleteRoom(targetRoom).catch(() => {});
-        }
-      }
     }
 
     return NextResponse.json({
       incomingCall,
       activeCallEvent,
+      webrtcSignals,
     });
   } catch (err) {
     return errorResponse(err);
@@ -469,36 +508,27 @@ export async function POST(req: NextRequest) {
   try {
     const userId = await requireUserId();
     const body = await req.json().catch(() => ({}));
-    const { action, callId, peerId, conversationId, callType, roomName: reqRoomName, callerUser } = body;
-
-    const { apiKey, apiSecret, livekitUrl } = getLiveKitConfig();
-
-    // Sinyal status panggilan lewat server (cancel / reject / end / busy)
-    if (action === "cancel" || action === "reject" || action === "end" || action === "busy") {
-      if (!peerId || !isValidUserId(peerId)) {
-        throw new MsgError("User ID lawan bicara tidak valid.", 400);
-      }
-
-      const db = getAdmin();
-      const svc = apiKey && apiSecret && livekitUrl ? getRoomService(livekitUrl, apiKey, apiSecret) : null;
-      await Promise.allSettled([
-        svc ? deleteRingRooms(svc, [userId, peerId]) : Promise.resolve(),
-        callId
-          ? writePostgresCallSignal(db, userId, peerId, conversationId, {
-              v: 1,
-              action,
-              callId,
-              conversationId: typeof conversationId === "string" ? conversationId : undefined,
-              targetUserId: peerId,
-              actorId: userId,
-              createdAt: Date.now(),
-            })
-          : Promise.resolve(),
-        callId ? broadcastServerSignal(peerId, `call_${action}`, { callId }) : Promise.resolve(),
-      ]);
-
-      return NextResponse.json({ success: true });
-    }
+    const {
+      action,
+      callId,
+      peerId,
+      conversationId,
+      callType,
+      callerUser,
+      signalId: reqSignalId,
+      sdp,
+      candidates,
+    } = body as {
+      action?: string;
+      callId?: string;
+      peerId?: string;
+      conversationId?: string;
+      callType?: string;
+      callerUser?: { avatarUrl?: string };
+      signalId?: string;
+      sdp?: SdpPayload;
+      candidates?: Array<Record<string, unknown>>;
+    };
 
     if (!peerId || !isValidUserId(peerId)) {
       throw new MsgError("User ID lawan bicara tidak valid.", 400);
@@ -508,12 +538,84 @@ export async function POST(req: NextRequest) {
       throw new MsgError("Tidak dapat melakukan panggilan ke diri sendiri.", 400);
     }
 
-    const db = getAdmin();
+    if (!callId || typeof callId !== "string") {
+      throw new MsgError("ID panggilan tidak valid.", 400);
+    }
 
-    // 1. Verifikasi relasi: Pastikan berteman dan tidak saling memblokir
-    const [blocked, friends] = await Promise.all([
+    const db = getAdmin();
+    const signalId =
+      typeof reqSignalId === "string" && reqSignalId.trim() ? reqSignalId.trim() : makeSignalId();
+    const createdAt = Date.now();
+    const convIdStr = typeof conversationId === "string" ? conversationId : "";
+
+    // 1. Sinyal akhir / penolakan / sibuk
+    if (action === "cancel" || action === "reject" || action === "end" || action === "busy") {
+      const signalPayload: CallSignalPayload = {
+        v: 2,
+        signalId,
+        action,
+        callId,
+        conversationId: convIdStr || undefined,
+        targetUserId: peerId,
+        actorId: userId,
+        createdAt,
+      };
+
+      await Promise.allSettled([
+        writePostgresCallSignal(db, userId, peerId, conversationId, signalPayload),
+        broadcastServerSignal(peerId, `call_${action}`, signalPayload as unknown as Record<string, unknown>),
+      ]);
+
+      return NextResponse.json({ success: true, signalId });
+    }
+
+    // 2. Sinyal negosiasi WebRTC P2P (SDP offer/answer & batch ICE candidate)
+    if (action === "offer" || action === "answer" || action === "ice") {
+      if (action === "offer" || action === "answer") {
+        if (
+          !sdp ||
+          typeof sdp !== "object" ||
+          (sdp.type !== "offer" && sdp.type !== "answer") ||
+          typeof sdp.sdp !== "string" ||
+          sdp.sdp.length > 9000
+        ) {
+          throw new MsgError("Payload SDP tidak valid.", 400);
+        }
+      } else {
+        if (!Array.isArray(candidates) || candidates.length === 0) {
+          return NextResponse.json({ success: true, signalId });
+        }
+      }
+
+      const cleanCandidates =
+        action === "ice" && Array.isArray(candidates) ? candidates.slice(0, 50) : undefined;
+
+      const signalPayload: CallSignalPayload = {
+        v: 2,
+        signalId,
+        action,
+        callId,
+        conversationId: convIdStr || undefined,
+        targetUserId: peerId,
+        actorId: userId,
+        ...(sdp ? { sdp: { type: sdp.type, sdp: sdp.sdp } } : {}),
+        ...(cleanCandidates ? { candidates: cleanCandidates } : {}),
+        createdAt,
+      };
+
+      await Promise.allSettled([
+        writePostgresCallSignal(db, userId, peerId, conversationId, signalPayload),
+        broadcastServerSignal(peerId, `call_${action}`, signalPayload as unknown as Record<string, unknown>),
+      ]);
+
+      return NextResponse.json({ success: true, signalId });
+    }
+
+    // 3. Invite atau Accept: verifikasi pertemanan & blokir terlebih dahulu
+    const [blocked, friends, iceInfo] = await Promise.all([
       isBlockedEitherWay(db, userId, peerId),
       areFriends(db, userId, peerId),
+      getIceServers(),
     ]);
 
     if (blocked) {
@@ -524,29 +626,37 @@ export async function POST(req: NextRequest) {
       throw new MsgError("Panggilan hanya dapat dilakukan kepada teman.", 403);
     }
 
-    // 2. Kredensial LiveKit Cloud
-    if (!apiKey || !apiSecret || !livekitUrl) {
-      return NextResponse.json(
-        {
-          error:
-            "Layanan LiveKit Cloud belum dikonfigurasi. Silakan isi LIVEKIT_URL, LIVEKIT_API_KEY, dan LIVEKIT_API_SECRET pada berkas .env.local.",
-        },
-        { status: 503 }
-      );
+    const normalizedType: "audio" | "video" = callType === "video" ? "video" : "audio";
+
+    if (action === "accept") {
+      const acceptPayload: CallSignalPayload = {
+        v: 2,
+        signalId,
+        action: "accept",
+        callId,
+        callType: normalizedType,
+        conversationId: convIdStr || undefined,
+        callerId: peerId,
+        calleeId: userId,
+        targetUserId: peerId,
+        actorId: userId,
+        createdAt,
+      };
+
+      await Promise.allSettled([
+        writePostgresCallSignal(db, userId, peerId, conversationId, acceptPayload),
+        broadcastServerSignal(peerId, "call_accept", acceptPayload as unknown as Record<string, unknown>),
+      ]);
+
+      return NextResponse.json({
+        success: true,
+        signalId,
+        iceServers: iceInfo.iceServers,
+        callType: normalizedType,
+      });
     }
 
-    // 3. Nama Room LiveKit: Unik per sesi percakapan & pasangan pengguna
-    const cleanPair = [userId, peerId].sort().join("_");
-    let roomName = reqRoomName;
-    if (
-      !roomName ||
-      typeof roomName !== "string" ||
-      (!roomName.startsWith(`call_${cleanPair}`) && !roomName.includes(cleanPair))
-    ) {
-      roomName = `call_${cleanPair}_${Date.now()}`;
-    }
-
-    // 4. Ambil profil publik pengguna untuk metadata token & info pemanggil
+    // Invite baru
     const userMap = await getPublicUsers([userId]);
     const selfUser = userMap.get(userId);
     const selfName = selfUser?.name || "Pengguna One Mind";
@@ -554,120 +664,38 @@ export async function POST(req: NextRequest) {
       (callerUser && typeof callerUser.avatarUrl === "string" && callerUser.avatarUrl) ||
       selfUser?.avatarUrl ||
       "";
-    const normalizedType: "audio" | "video" = callType === "video" ? "video" : "audio";
 
-    // 5. Generate LiveKit Access Token
-    const at = new AccessToken(apiKey, apiSecret, {
-      identity: userId,
+    const callerInfo: CallerPublicInfo = {
+      id: userId,
       name: selfName,
-      metadata: JSON.stringify({
-        avatarUrl: selfAvatar,
-        callType: normalizedType,
-      }),
-      ttl: "2h",
-    });
+      username: selfUser?.username || null,
+      avatarUrl: selfAvatar || null,
+    };
 
-    at.addGrant({
-      roomJoin: true,
-      room: roomName,
-      canPublish: true,
-      canSubscribe: true,
-      canPublishData: true,
-    });
+    const invitePayload: CallSignalPayload = {
+      v: 2,
+      signalId,
+      action: "invite",
+      callId,
+      callType: normalizedType,
+      conversationId: convIdStr || undefined,
+      callerId: userId,
+      calleeId: peerId,
+      targetUserId: peerId,
+      actorId: userId,
+      callerUser: callerInfo,
+      createdAt,
+    };
 
-    const token = await at.toJwt();
-    const svc = getRoomService(livekitUrl, apiKey, apiSecret);
-
-    // 6. Sinkronisasi signaling Postgres + server broadcast + kotak surat panggilan masuk
-    if (action === "accept") {
-      await Promise.allSettled([
-        deleteRingRooms(svc, [userId]),
-        callId
-          ? writePostgresCallSignal(db, userId, peerId, conversationId, {
-              v: 1,
-              action: "accept",
-              callId,
-              callType: normalizedType,
-              roomName,
-              conversationId: typeof conversationId === "string" ? conversationId : undefined,
-              callerId: peerId,
-              calleeId: userId,
-              targetUserId: peerId,
-              actorId: userId,
-              createdAt: Date.now(),
-            })
-          : Promise.resolve(),
-        callId
-          ? broadcastServerSignal(peerId, "call_accept", { callId, roomName })
-          : Promise.resolve(),
-      ]);
-    } else if (callId && typeof callId === "string") {
-      const callerInfo: CallerPublicInfo = {
-        id: userId,
-        name: selfName,
-        username: selfUser?.username || null,
-        avatarUrl: selfAvatar || null,
-      };
-      const createdAt = Date.now();
-      const convIdStr = typeof conversationId === "string" ? conversationId : "";
-      const ringMeta: RingMetadata = {
-        callId,
-        callType: normalizedType,
-        roomName,
-        conversationId: convIdStr,
-        callerId: userId,
-        calleeId: peerId,
-        callerUser: callerInfo,
-        status: "ringing",
-        createdAt,
-      };
-      const serializedMeta = JSON.stringify(ringMeta);
-      const targetRingRoom = ringRoomName(peerId);
-
-      // Dual-write Postgres call_signal (memicu postgres_changes + polling DB) + room mailbox + server broadcast
-      await Promise.allSettled([
-        writePostgresCallSignal(db, userId, peerId, conversationId, {
-          v: 1,
-          action: "invite",
-          callId,
-          callType: normalizedType,
-          roomName,
-          conversationId: convIdStr || undefined,
-          callerId: userId,
-          calleeId: peerId,
-          targetUserId: peerId,
-          actorId: userId,
-          callerUser: callerInfo,
-          createdAt,
-        }),
-        (async () => {
-          try {
-            await svc.createRoom({
-              name: targetRingRoom,
-              emptyTimeout: 60,
-              maxParticipants: 2,
-              metadata: serializedMeta,
-            });
-            await svc.updateRoomMetadata(targetRingRoom, serializedMeta).catch(() => {});
-          } catch {
-            await svc.updateRoomMetadata(targetRingRoom, serializedMeta).catch(() => {});
-          }
-        })(),
-        broadcastServerSignal(peerId, "call_invite", {
-          callId,
-          callType: normalizedType,
-          callerUser: callerInfo,
-          conversationId: convIdStr,
-          roomName,
-        }),
-      ]);
-    }
+    await Promise.allSettled([
+      writePostgresCallSignal(db, userId, peerId, conversationId, invitePayload),
+      broadcastServerSignal(peerId, "call_invite", invitePayload as unknown as Record<string, unknown>),
+    ]);
 
     return NextResponse.json({
       success: true,
-      token,
-      livekitUrl,
-      roomName,
+      signalId,
+      iceServers: iceInfo.iceServers,
       callType: normalizedType,
     });
   } catch (err) {
