@@ -728,6 +728,8 @@ export default function MessagesWorkspace({
   const activeRef = useRef<typeof active>(null);
   const isVisibleRef = useRef(Boolean(isVisible));
   isVisibleRef.current = Boolean(isVisible);
+  const onNavigateToMessagesRef = useRef(onNavigateToMessages);
+  onNavigateToMessagesRef.current = onNavigateToMessages;
   const prefetchedStampRef = useRef<Record<string, string>>({});
   const inFlightPrefetchRef = useRef<Map<string, Promise<void>>>(new Map());
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -1064,7 +1066,7 @@ export default function MessagesWorkspace({
           });
           notif.onclick = () => {
             window.focus();
-            onNavigateToMessages?.();
+            onNavigateToMessagesRef.current?.();
             notif.close();
           };
         } catch (notifErr) {
@@ -1085,12 +1087,16 @@ export default function MessagesWorkspace({
         }
       }, 35000);
     },
-    [clearCallTimeout, sendSignal, notifyServerCallSignal, onNavigateToMessages]
+    [clearCallTimeout, sendSignal, notifyServerCallSignal]
   );
+
+  const handleIncomingInviteRef = useRef(handleIncomingInvite);
+  handleIncomingInviteRef.current = handleIncomingInvite;
 
   /* ─── Realtime Inbox & Periodic Polling ────────────────────────────────── */
   useEffect(() => {
     if (!userId) return;
+    let isDisposed = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const kick = window.setTimeout(() => {
       void loadConversations();
@@ -1147,7 +1153,7 @@ export default function MessagesWorkspace({
         }
       })
       .on("broadcast", { event: "call_invite" }, ({ payload }: { payload: any }) => {
-        handleIncomingInvite(payload);
+        handleIncomingInviteRef.current(payload);
       })
       .on("broadcast", { event: "call_accept" }, ({ payload }: { payload: any }) => {
         if (!payload || !payload.callId) return;
@@ -1242,11 +1248,14 @@ export default function MessagesWorkspace({
         }
       )
       .subscribe((status) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        if (isDisposed) return;
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           if (!retryTimer) {
             retryTimer = setTimeout(() => {
               retryTimer = null;
-              setChannelRetryNonce((n) => n + 1);
+              if (!isDisposed) {
+                setChannelRetryNonce((n) => n + 1);
+              }
             }, 3000);
           }
         }
@@ -1278,6 +1287,7 @@ export default function MessagesWorkspace({
     window.addEventListener("focus", onFocus);
 
     return () => {
+      isDisposed = true;
       clearCallTimeout();
       if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener("focus", onFocus);
@@ -1285,17 +1295,21 @@ export default function MessagesWorkspace({
       window.clearInterval(listTimer);
       void supabase.removeChannel(inboxChannel);
     };
-  }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout, handleIncomingInvite, channelRetryNonce]);
+  }, [userId, loadConversations, loadFriends, prefetchConversation, sendSignal, clearCallTimeout, channelRetryNonce]);
 
   /* ─── Incoming Call Server-Backed Mailbox Polling Fallback ────────────── */
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     let inFlight = false;
+    let lastCheckAt = 0;
 
-    const checkIncomingMailbox = async () => {
+    const checkIncomingMailbox = async (force = false) => {
       if (cancelled || inFlight) return;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!force && now - lastCheckAt < 1500) return;
+      lastCheckAt = now;
       inFlight = true;
       try {
         const res = await api<{
@@ -1309,7 +1323,7 @@ export default function MessagesWorkspace({
         }>("/api/messages/calls");
         if (cancelled) return;
         if (res.incomingCall) {
-          handleIncomingInvite(res.incomingCall);
+          handleIncomingInviteRef.current(res.incomingCall);
         } else if (
           activeCallRef.current?.mode === "incoming" &&
           activeCallRef.current?.status === "memanggil" &&
@@ -1333,13 +1347,13 @@ export default function MessagesWorkspace({
       }
     };
 
-    void checkIncomingMailbox();
+    void checkIncomingMailbox(true);
     const pollTimer = window.setInterval(() => {
-      void checkIncomingMailbox();
-    }, 2500);
+      void checkIncomingMailbox(true);
+    }, 3000);
 
     const onWake = () => {
-      void checkIncomingMailbox();
+      void checkIncomingMailbox(false);
     };
     window.addEventListener("focus", onWake);
     document.addEventListener("visibilitychange", onWake);
@@ -1350,7 +1364,7 @@ export default function MessagesWorkspace({
       window.removeEventListener("focus", onWake);
       document.removeEventListener("visibilitychange", onWake);
     };
-  }, [userId, handleIncomingInvite, clearCallTimeout]);
+  }, [userId, clearCallTimeout]);
 
   /* ─── Active Chat Realtime (postgres_changes + Broadcast + Polling) ─── */
   useEffect(() => {
@@ -2025,7 +2039,7 @@ export default function MessagesWorkspace({
         return;
       }
       clearCallTimeout();
-      onNavigateToMessages?.();
+      onNavigateToMessagesRef.current?.();
       if (current.conversationId && current.peerUser) {
         void openConversation({ id: current.conversationId, peer: current.peerUser });
       }
@@ -2092,7 +2106,7 @@ export default function MessagesWorkspace({
         }, 3000);
       }
     },
-    [clearCallTimeout, sendSignal, onNavigateToMessages, openConversation]
+    [clearCallTimeout, sendSignal, openConversation]
   );
 
   const handleCallConnected = useCallback(() => {
